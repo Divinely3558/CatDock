@@ -160,6 +160,15 @@
   font-weight: 600;
   color: var(--text);
 }
+:root[data-theme="flat"] .card-title::before,
+:root:not([data-theme]) .card-title::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--primary);
+}
 :root[data-theme="flat"] .task-item,
 :root:not([data-theme]) .task-item {
   border-radius: 6px;
@@ -301,10 +310,15 @@
   letter-spacing: 0.08em;
   font-size: 11px;
   line-height: 1.6;
+  text-shadow: 2px 2px 0 rgba(232, 93, 4, 0.28);
 }
 :root[data-theme="pixel"] .card-title::before {
-  content: "► ";
-  color: var(--primary);
+  content: "";
+  flex: 0 0 auto;
+  width: 4px;
+  height: 16px;
+  border-radius: 0;
+  background: var(--primary);
 }
 :root[data-theme="pixel"] input[type="text"],
 :root[data-theme="pixel"] input[type="password"],
@@ -528,6 +542,14 @@
   font-weight: 600;
   color: var(--primary);
 }
+:root[data-theme="neo"] .card-title::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--primary);
+}
 :root[data-theme="neo"] .task-item {
   border-radius: 14px;
   border: none;
@@ -698,6 +720,16 @@
   line-height: 24px;
   padding: 0 8px;
   margin: -16px -24px 16px;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.28);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.3), inset -1px -1px 0 rgba(0, 0, 0, 0.2);
+}
+:root[data-theme="retro"] .card-title::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 4px;
+  height: 16px;
+  border-radius: 0;
+  background: currentColor;
 }
 :root[data-theme="retro"] .card-title .count {
   background: rgba(255, 255, 255, 0.25);
@@ -784,6 +816,1047 @@
   :root[data-theme="retro"] .card-title {
     margin: -16px -16px 16px;
   }
+}
+
+/* ===== 极光玻璃 (Aurora Glass) =====
+   半透明毛玻璃 + 彩色光晕背景：玻璃必须叠在复杂背景上，body 固定渐变不允许删。
+   关键数据区（表格正文、任务名）保持高不透明度，backdrop-filter 只上容器级组件。 */
+:root[data-theme="glass"] {
+  --bg: #eef4ff;
+  --card: rgba(255, 255, 255, 0.62);
+  --border: rgba(255, 255, 255, 0.78);
+  --primary-soft: rgba(14, 165, 233, 0.12);
+  --code-bg: rgba(255, 255, 255, 0.55);
+  --input-bg: rgba(255, 255, 255, 0.58);
+  --ghost-bg: rgba(255, 255, 255, 0.45);
+  --ghost-hover: rgba(255, 255, 255, 0.72);
+  --mask: rgba(20, 28, 52, 0.42);
+  --primary: #0284c7;
+  --primary-hover: #0369a1;
+  --focus-ring: rgba(14, 165, 233, 0.28);
+  --green: #0f9d76;
+  --green-soft: rgba(15, 157, 118, 0.12);
+  --amber: #b45309;
+  --amber-soft: rgba(180, 83, 9, 0.12);
+  --red: #d92d4b;
+  --red-soft: rgba(217, 45, 75, 0.1);
+  --radius: 18px;
+  --shadow: 0 8px 24px rgba(79, 110, 247, 0.1), 0 1px 2px rgba(16, 24, 40, 0.04);
+  /* 玻璃内部变量：亮/暗各一套，组件规则只引用不判断模式 */
+  --glass-brd: rgba(255, 255, 255, 0.92);
+  --glass-field: rgba(148, 163, 184, 0.34);
+  --glass-top: rgba(255, 255, 255, 0.55);
+  --glass-bar: rgba(255, 255, 255, 0.72);
+  --glass-pop: rgba(255, 255, 255, 0.78);
+  --glass-ctl: rgba(255, 255, 255, 0.5);
+  --glass-ctl-hover: rgba(255, 255, 255, 0.74);
+  --glass-item: rgba(255, 255, 255, 0.42);
+  --glass-item-hover: rgba(255, 255, 255, 0.62);
+  --sb-size: 8px;
+  --sb-thumb: rgba(2, 132, 199, 0.22);
+  --sb-thumb-hover: rgba(2, 132, 199, 0.38);
+  --sb-radius: 999px;
+  --sb-track: transparent;
+  --sb-track-border: none;
+  --sb-glow: none;
+  --sb-fw: thin;
+}
+:root[data-theme="glass"][data-mode="dark"] {
+  --bg: #0c1224;
+  --card: rgba(28, 36, 64, 0.55);
+  --border: rgba(255, 255, 255, 0.16);
+  --text: #eaf0ff;
+  --text-2: #a8b4d4;
+  --text-3: #7f8db0;
+  --code-bg: rgba(10, 16, 34, 0.6);
+  --input-bg: rgba(12, 18, 38, 0.55);
+  --ghost-bg: rgba(255, 255, 255, 0.06);
+  --ghost-hover: rgba(255, 255, 255, 0.12);
+  --mask: rgba(4, 8, 20, 0.62);
+  --primary: #38bdf8;
+  --primary-hover: #7dd3fc;
+  --primary-soft: rgba(56, 189, 248, 0.14);
+  --focus-ring: rgba(56, 189, 248, 0.3);
+  --green: #4adea8;
+  --green-soft: rgba(74, 222, 168, 0.12);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.12);
+  --red: #ff7a90;
+  --red-soft: rgba(255, 122, 144, 0.12);
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --toast-bg: rgba(20, 28, 52, 0.72);
+  --glass-brd: rgba(255, 255, 255, 0.16);
+  --glass-field: rgba(255, 255, 255, 0.16);
+  --glass-top: rgba(255, 255, 255, 0.1);
+  --glass-bar: rgba(16, 24, 44, 0.66);
+  --glass-pop: rgba(24, 32, 56, 0.82);
+  --glass-ctl: rgba(255, 255, 255, 0.07);
+  --glass-ctl-hover: rgba(255, 255, 255, 0.13);
+  --glass-item: rgba(255, 255, 255, 0.05);
+  --glass-item-hover: rgba(255, 255, 255, 0.1);
+  --sb-thumb: rgba(56, 189, 248, 0.26);
+  --sb-thumb-hover: rgba(56, 189, 248, 0.44);
+}
+:root[data-theme="glass"] body {
+  font-family: "Inter", -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  line-height: 1.65;
+  letter-spacing: 0.01em;
+  background:
+    radial-gradient(60% 55% at 12% 8%, rgba(99, 102, 241, 0.28), transparent 62%),
+    radial-gradient(55% 50% at 88% 12%, rgba(34, 211, 238, 0.24), transparent 62%),
+    radial-gradient(60% 55% at 50% 100%, rgba(244, 114, 182, 0.18), transparent 60%),
+    linear-gradient(160deg, #f4f8ff, #e9f1ff 55%, #e2ebff);
+  background-attachment: fixed;
+}
+:root[data-theme="glass"][data-mode="dark"] body {
+  background:
+    radial-gradient(60% 55% at 12% 8%, rgba(34, 211, 238, 0.24), transparent 62%),
+    radial-gradient(55% 50% at 88% 12%, rgba(139, 92, 246, 0.26), transparent 62%),
+    radial-gradient(60% 55% at 50% 100%, rgba(236, 72, 153, 0.18), transparent 60%),
+    linear-gradient(160deg, #14203f, #0f1730 55%, #0c1224);
+  background-attachment: fixed;
+}
+:root[data-theme="glass"] .card {
+  background: var(--card);
+  border: 1px solid var(--glass-brd);
+  border-radius: 18px;
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 8px 24px rgba(79, 110, 247, 0.14), 0 0 0 1px rgba(129, 140, 248, 0.08), inset 0 1px 0 var(--glass-top);
+  transition:
+    box-shadow 0.25s ease,
+    transform 0.25s ease;
+}
+:root[data-theme="glass"] .card:hover {
+  box-shadow: 0 14px 32px rgba(79, 110, 247, 0.18), 0 0 0 1px rgba(129, 140, 248, 0.12), inset 0 1px 0 var(--glass-top);
+  transform: translateY(-2px);
+}
+:root[data-theme="glass"][data-mode="dark"] .card:hover {
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 var(--glass-top);
+}
+:root[data-theme="glass"] .topbar {
+  background: var(--glass-bar);
+  border-bottom: 1px solid var(--glass-brd);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+:root[data-theme="glass"] .btn {
+  background: var(--glass-ctl);
+  border: 1px solid var(--glass-brd);
+  border-radius: 10px;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.06);
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.15s;
+}
+:root[data-theme="glass"] .btn:hover {
+  background: var(--glass-ctl-hover);
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+:root[data-theme="glass"] .btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+:root[data-theme="glass"] .btn-primary {
+  background: linear-gradient(135deg, #0ea5e9, #6366f1);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.32);
+}
+:root[data-theme="glass"] .btn-primary:hover {
+  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.38);
+}
+:root[data-theme="glass"] .btn-danger {
+  background: var(--red);
+  border-color: transparent;
+  color: #fff;
+}
+:root[data-theme="glass"] .btn-danger:hover {
+  background: var(--red);
+  filter: brightness(1.08);
+}
+:root[data-theme="glass"] .btn-ghost {
+  background: var(--glass-ctl);
+  border-color: var(--glass-brd);
+  color: var(--text-2);
+}
+:root[data-theme="glass"] input[type="text"],
+:root[data-theme="glass"] input[type="password"],
+:root[data-theme="glass"] input[type="date"],
+:root[data-theme="glass"] textarea,
+:root[data-theme="glass"] select {
+  border: 1px solid var(--glass-field);
+  border-radius: 12px;
+  background: var(--input-bg);
+}
+:root[data-theme="glass"] input:focus,
+:root[data-theme="glass"] textarea:focus,
+:root[data-theme="glass"] select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+:root[data-theme="glass"] .user-chip {
+  border: 1px solid var(--glass-field);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 var(--glass-top);
+}
+:root[data-theme="glass"] .user-menu,
+:root[data-theme="glass"] .filter-editor .fe-section,
+:root[data-theme="glass"] .popconfirm,
+:root[data-theme="glass"] .mask .modal {
+  background: var(--glass-pop);
+  border: 1px solid var(--glass-brd);
+  border-radius: 16px;
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--glass-top);
+}
+:root[data-theme="glass"] .toast {
+  background: var(--toast-bg, var(--glass-pop));
+  border: 1px solid var(--glass-brd);
+  border-radius: 14px;
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--glass-top);
+}
+:root[data-theme="glass"] .alert {
+  border: 1px solid var(--glass-brd);
+  border-radius: 12px;
+  background: var(--glass-pop);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+}
+/* 页面内嵌弹层（高级选项面板 / 自绘日历 / 聊天室）半透明底会透出下层文字，
+   统一改为高不透明度玻璃并加模糊 */
+:root[data-theme="glass"] .adv-panel,
+:root[data-theme="glass"] .cal-panel,
+:root[data-theme="glass"] .chat-box {
+  background: var(--glass-pop);
+  border: 1px solid var(--glass-field);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--glass-top);
+}
+:root[data-theme="glass"] .alert-error {
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+:root[data-theme="glass"] .alert-success {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+:root[data-theme="glass"] .task-item {
+  background: var(--glass-item);
+  border: 1px solid var(--glass-brd);
+  border-radius: 12px;
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    transform 0.2s;
+}
+:root[data-theme="glass"] .task-item:hover {
+  background: var(--glass-item-hover);
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+:root[data-theme="glass"] .progress {
+  background: var(--glass-ctl);
+  border: 1px solid var(--glass-brd);
+}
+:root[data-theme="glass"] .progress-bar {
+  background: linear-gradient(90deg, #0ea5e9, #6366f1);
+}
+:root[data-theme="glass"] .card-title {
+  font-weight: 600;
+}
+:root[data-theme="glass"] .card-title::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+/* 不支持毛玻璃时退回高不透明度实底，保证文字对比度 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme="glass"] .card,
+  :root[data-theme="glass"] .topbar,
+  :root[data-theme="glass"] .user-menu,
+  :root[data-theme="glass"] .filter-editor .fe-section,
+  :root[data-theme="glass"] .popconfirm,
+  :root[data-theme="glass"] .mask .modal,
+  :root[data-theme="glass"] .toast,
+  :root[data-theme="glass"] .alert,
+  :root[data-theme="glass"] .adv-panel,
+  :root[data-theme="glass"] .cal-panel,
+  :root[data-theme="glass"] .chat-box {
+    background: rgba(255, 255, 255, 0.94);
+  }
+  :root[data-theme="glass"][data-mode="dark"] .card,
+  :root[data-theme="glass"][data-mode="dark"] .topbar,
+  :root[data-theme="glass"][data-mode="dark"] .user-menu,
+  :root[data-theme="glass"][data-mode="dark"] .filter-editor .fe-section,
+  :root[data-theme="glass"][data-mode="dark"] .popconfirm,
+  :root[data-theme="glass"][data-mode="dark"] .mask .modal,
+  :root[data-theme="glass"][data-mode="dark"] .toast,
+  :root[data-theme="glass"][data-mode="dark"] .alert,
+  :root[data-theme="glass"][data-mode="dark"] .adv-panel,
+  :root[data-theme="glass"][data-mode="dark"] .cal-panel,
+  :root[data-theme="glass"][data-mode="dark"] .chat-box {
+    background: rgba(24, 32, 56, 0.96);
+  }
+}
+
+/* ===== 粗野主义 (Neo-Brutalism) =====
+   黑白高对比 + 单一亮黄强调色 + 纯实线粗边 + 无模糊偏移硬影。
+   与 pixel 的像素字体/扫描线、retro 的 outset 斜面明确区分：只做纸片硬影，不做斜面。 */
+:root[data-theme="brutal"] {
+  --bg: #f4f1e8;
+  --card: #fffdf6;
+  --border: #111111;
+  --primary-soft: #fff3b0;
+  --code-bg: #ebe6d8;
+  --input-bg: #fffdf6;
+  --ghost-bg: #f4f1e8;
+  --ghost-hover: #ffe873;
+  --mask: rgba(17, 17, 17, 0.55);
+  --primary: #111111;
+  --primary-hover: #000000;
+  --focus-ring: rgba(255, 214, 10, 0.55);
+  --green: #0f7b4f;
+  --green-soft: #d8f3e4;
+  --amber: #8a5a00;
+  --amber-soft: #ffeaa8;
+  --red: #c1121f;
+  --red-soft: #ffd9dc;
+  --radius: 0px;
+  --shadow: 4px 4px 0 #111111;
+  --accent: #ffd60a;
+  --sb-size: 10px;
+  --sb-thumb: #111111;
+  --sb-thumb-hover: #ffd60a;
+  --sb-track: #f4f1e8;
+  --sb-track-border: 2px solid #111111;
+  --sb-radius: 0px;
+  --sb-glow: none;
+  --sb-fw: auto;
+}
+:root[data-theme="brutal"][data-mode="dark"] {
+  --bg: #101010;
+  --card: #1a1a1a;
+  --border: #f5f5f5;
+  --primary-soft: #3a3200;
+  --code-bg: #0a0a0a;
+  --input-bg: #111111;
+  --ghost-bg: #1a1a1a;
+  --ghost-hover: #2a2a2a;
+  --mask: rgba(0, 0, 0, 0.72);
+  --primary: #f5f5f5;
+  --primary-hover: #ffffff;
+  --focus-ring: rgba(255, 214, 10, 0.5);
+  --green: #4ade80;
+  --green-soft: rgba(74, 222, 128, 0.12);
+  --amber: #ffd60a;
+  --amber-soft: rgba(255, 214, 10, 0.12);
+  --red: #ff5c6c;
+  --red-soft: rgba(255, 92, 108, 0.12);
+  --shadow: 4px 4px 0 #ffd60a;
+  --toast-bg: #1a1a1a;
+  --sb-thumb: #f5f5f5;
+  --sb-thumb-hover: #ffd60a;
+  --sb-track: #101010;
+  --sb-track-border: 2px solid #f5f5f5;
+}
+:root[data-theme="brutal"] body {
+  font-family: "JetBrains Mono", "Courier New", Consolas, "PingFang SC", "Microsoft YaHei", monospace;
+  line-height: 1.6;
+  letter-spacing: 0;
+  background: var(--bg);
+}
+:root[data-theme="brutal"] .card {
+  border: 3px solid var(--border);
+  border-radius: 0;
+  /* 3px 边框用 -2px 留白补偿，边框盒总高与 flat 的 16px/1px 对齐 */
+  padding: 14px 22px 11px;
+  box-shadow: var(--shadow);
+  transition:
+    box-shadow 0.25s ease,
+    transform 0.25s ease;
+}
+:root[data-theme="brutal"] .card:hover {
+  box-shadow: 6px 6px 0 var(--border);
+  transform: translate(-2px, -2px);
+}
+:root[data-theme="brutal"] .topbar {
+  background: var(--card);
+  border-bottom: 3px solid var(--border);
+}
+:root[data-theme="brutal"] .btn {
+  background: var(--card);
+  border: 2px solid var(--border);
+  border-radius: 0;
+  padding: 0 15px;
+  font-weight: 700;
+  box-shadow: 3px 3px 0 var(--border);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    background 0.15s;
+}
+:root[data-theme="brutal"] .btn:hover {
+  background: var(--ghost-hover);
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--border);
+}
+:root[data-theme="brutal"] .btn:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0;
+}
+:root[data-theme="brutal"] .btn-primary {
+  background: var(--accent);
+  border-color: var(--border);
+  color: #111111;
+  box-shadow: 3px 3px 0 var(--border);
+}
+:root[data-theme="brutal"] .btn-primary:hover {
+  background: #ffe873;
+  color: #111111;
+}
+:root[data-theme="brutal"] .btn-primary:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0;
+}
+:root[data-theme="brutal"] .btn-danger {
+  background: var(--red);
+  border-color: var(--border);
+  color: #fff;
+}
+:root[data-theme="brutal"] .btn-danger:hover {
+  background: var(--red);
+  color: #fff;
+  filter: brightness(1.08);
+}
+:root[data-theme="brutal"] .btn-ghost {
+  background: var(--ghost-bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+:root[data-theme="brutal"] input[type="text"],
+:root[data-theme="brutal"] input[type="password"],
+:root[data-theme="brutal"] input[type="date"],
+:root[data-theme="brutal"] textarea,
+:root[data-theme="brutal"] select {
+  border: 2px solid var(--border);
+  border-radius: 0;
+  background: var(--input-bg);
+}
+:root[data-theme="brutal"] input:focus,
+:root[data-theme="brutal"] textarea:focus,
+:root[data-theme="brutal"] select:focus {
+  border-color: var(--border);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+/* 暗色下主色为近白，选中项必须改深色文字，否则白字压白底不可读 */
+:root[data-theme="brutal"][data-mode="dark"] .fmt-radio.checked,
+:root[data-theme="brutal"][data-mode="dark"] .fmt-radio.checked:hover {
+  color: #111111;
+}
+:root[data-theme="brutal"][data-mode="dark"] .fmt-radio.checked svg.i {
+  color: #111111;
+}
+:root[data-theme="brutal"] .card-title {
+  font-family: inherit;
+  font-weight: 800;
+  line-height: 24px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+:root[data-theme="brutal"] .card-title::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 4px;
+  height: 16px;
+  border-radius: 0;
+  background: var(--accent);
+  border: 1px solid var(--border);
+}
+:root[data-theme="brutal"] .card-title .count {
+  border-radius: 0;
+  background: var(--accent);
+  color: #111111;
+}
+:root[data-theme="brutal"] .user-chip {
+  border: 2px solid var(--border);
+  border-radius: 0;
+  background: var(--text);
+  color: var(--bg);
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+:root[data-theme="brutal"] .user-menu,
+:root[data-theme="brutal"] .filter-editor .fe-section,
+:root[data-theme="brutal"] .popconfirm,
+:root[data-theme="brutal"] .mask .modal {
+  background: var(--card);
+  border: 3px solid var(--border);
+  border-radius: 0;
+  box-shadow: 4px 4px 0 var(--border);
+}
+:root[data-theme="brutal"] .toast {
+  background: var(--card);
+  border: 3px solid var(--border);
+  border-radius: 0;
+  box-shadow: 4px 4px 0 var(--border);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-theme="brutal"] .alert {
+  border: 2px solid var(--border);
+  border-radius: 0;
+}
+:root[data-theme="brutal"] .alert-error {
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+:root[data-theme="brutal"] .alert-success {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+:root[data-theme="brutal"] .task-item {
+  border: 3px solid var(--border);
+  border-radius: 0;
+  padding: 14px 16px;
+  background: var(--card);
+  box-shadow: 2px 2px 0 var(--border);
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    transform 0.15s;
+}
+:root[data-theme="brutal"] .task-item:hover {
+  background: var(--ghost-hover);
+  border-color: var(--border);
+  transform: translate(-1px, -1px);
+}
+:root[data-theme="brutal"] .icon-btn {
+  border: 2px solid var(--border);
+  border-radius: 0;
+  background: var(--card);
+}
+:root[data-theme="brutal"] .badge,
+:root[data-theme="brutal"] .filter-editor .chips .chip,
+:root[data-theme="brutal"] .filter-editor .btn.btn-more {
+  border-radius: 0;
+}
+:root[data-theme="brutal"] .progress {
+  border: 2px solid var(--border);
+  border-radius: 0;
+  background: var(--card);
+}
+:root[data-theme="brutal"] .progress-bar {
+  border-radius: 0;
+  background: var(--accent);
+}
+:root[data-theme="brutal"] .popconfirm .popconfirm-btn {
+  border: 2px solid var(--border);
+  border-radius: 0;
+  background: var(--red);
+  color: #fff;
+}
+:root[data-theme="brutal"] .adv-trigger,
+:root[data-theme="brutal"] .adv-panel {
+  border: 2px solid var(--border);
+  border-radius: 0;
+  background: var(--card);
+}
+:root[data-theme="brutal"] #dlForm .fmt-radios {
+  border: 2px solid var(--border);
+  border-radius: 0;
+}
+:root[data-theme="brutal"] .cal-panel {
+  border: 3px solid var(--border);
+  border-radius: 0;
+  box-shadow: 4px 4px 0 var(--border);
+}
+:root[data-theme="brutal"] .chat-box {
+  border: 2px solid var(--border);
+  border-radius: 0;
+}
+@media (max-width: 480px) {
+  :root[data-theme="brutal"] .card {
+    padding: 14px 14px 11px;
+  }
+}
+
+/* ===== 粘土拟态 (Claymorphism) =====
+   圆润厚重、奶油暖色、外柔影 + 内高光，按钮走胶囊。
+   与 neo 的同色浮雕区分：粘土是彩色实体 + 白高光 + 暖底，不是同色系挤压。 */
+:root[data-theme="clay"] {
+  --bg: #fff3e6;
+  --card: #ffffff;
+  --border: rgba(122, 74, 34, 0.1);
+  --primary-soft: #ffe8dd;
+  --code-bg: #fff7f1;
+  --input-bg: #fffaf6;
+  --ghost-bg: #fff7f1;
+  --ghost-hover: #ffeadf;
+  --mask: rgba(58, 46, 40, 0.42);
+  --primary: #f2784b;
+  --primary-hover: #e05f31;
+  --focus-ring: rgba(242, 120, 75, 0.28);
+  --text: #3a2e28;
+  --text-2: #7a6a60;
+  --text-3: #9a8a7f;
+  --green: #2f9e6f;
+  --green-soft: #e2f6ec;
+  --amber: #c47a12;
+  --amber-soft: #ffeccb;
+  --red: #d9534f;
+  --red-soft: #ffe1e0;
+  --radius: 28px;
+  --shadow: 0 6px 0 -1px rgba(122, 74, 34, 0.08), 0 14px 24px rgba(122, 74, 34, 0.12), inset 0 3px 0 rgba(255, 255, 255, 0.95);
+  --sb-size: 8px;
+  --sb-thumb: rgba(242, 120, 75, 0.25);
+  --sb-thumb-hover: rgba(242, 120, 75, 0.42);
+  --sb-radius: 999px;
+  --sb-track: transparent;
+  --sb-track-border: none;
+  --sb-glow: none;
+  --sb-fw: thin;
+}
+:root[data-theme="clay"][data-mode="dark"] {
+  --bg: #2a211c;
+  --card: #362a23;
+  --border: rgba(255, 255, 255, 0.08);
+  --primary-soft: rgba(255, 158, 110, 0.16);
+  --code-bg: #241b16;
+  --input-bg: #33271f;
+  --ghost-bg: rgba(255, 255, 255, 0.05);
+  --ghost-hover: rgba(255, 255, 255, 0.1);
+  --mask: rgba(20, 14, 11, 0.6);
+  --primary: #ff9e6e;
+  --primary-hover: #ffb48c;
+  --focus-ring: rgba(255, 158, 110, 0.3);
+  --text: #fff1e8;
+  --text-2: #d7c3b6;
+  --text-3: #b09a8b;
+  --green: #63d6a3;
+  --green-soft: rgba(99, 214, 163, 0.14);
+  --amber: #ffc46b;
+  --amber-soft: rgba(255, 196, 107, 0.14);
+  --red: #ff8f8b;
+  --red-soft: rgba(255, 143, 139, 0.14);
+  --shadow: 0 6px 0 -1px rgba(0, 0, 0, 0.18), 0 14px 28px rgba(0, 0, 0, 0.35), inset 0 3px 0 rgba(255, 255, 255, 0.06);
+  --toast-bg: rgba(54, 42, 35, 0.92);
+  --sb-thumb: rgba(255, 158, 110, 0.26);
+  --sb-thumb-hover: rgba(255, 158, 110, 0.44);
+}
+:root[data-theme="clay"] body {
+  font-family: "Inter", -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  line-height: 1.65;
+  letter-spacing: 0.01em;
+  background: var(--bg);
+}
+:root[data-theme="clay"] .card {
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  box-shadow: var(--shadow);
+  transition:
+    box-shadow 0.25s ease,
+    transform 0.25s ease;
+}
+:root[data-theme="clay"] .card:hover {
+  box-shadow: 0 8px 0 -1px rgba(122, 74, 34, 0.1), 0 20px 34px rgba(122, 74, 34, 0.18), inset 0 3px 0 rgba(255, 255, 255, 0.95);
+  transform: translateY(-3px);
+}
+:root[data-theme="clay"][data-mode="dark"] .card:hover {
+  box-shadow: 0 8px 0 -1px rgba(0, 0, 0, 0.24), 0 20px 36px rgba(0, 0, 0, 0.42), inset 0 3px 0 rgba(255, 255, 255, 0.08);
+}
+:root[data-theme="clay"] .topbar {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 4px 12px rgba(122, 74, 34, 0.06);
+}
+:root[data-theme="clay"] .btn {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: 0 6px 12px rgba(122, 74, 34, 0.14), inset 0 2px 0 rgba(255, 255, 255, 0.9);
+  transition:
+    box-shadow 0.2s,
+    transform 0.15s,
+    background 0.2s;
+}
+:root[data-theme="clay"][data-mode="dark"] .btn {
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.28), inset 0 2px 0 rgba(255, 255, 255, 0.06);
+}
+:root[data-theme="clay"] .btn:hover {
+  background: var(--ghost-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 16px rgba(122, 74, 34, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.95);
+}
+:root[data-theme="clay"] .btn:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 3px 6px rgba(122, 74, 34, 0.16);
+}
+:root[data-theme="clay"] .btn-primary {
+  background: linear-gradient(180deg, #ff9e78, #f2784b);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 8px 16px rgba(242, 120, 75, 0.3), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+:root[data-theme="clay"] .btn-primary:hover {
+  background: linear-gradient(180deg, #ffb094, #f98a5f);
+}
+:root[data-theme="clay"] .btn-danger {
+  background: var(--red);
+  border-color: transparent;
+  color: #fff;
+}
+:root[data-theme="clay"] .btn-danger:hover {
+  background: var(--red);
+  filter: brightness(1.08);
+}
+:root[data-theme="clay"] .btn-ghost {
+  background: var(--ghost-bg);
+  border-color: var(--border);
+  color: var(--text-2);
+}
+:root[data-theme="clay"] input[type="text"],
+:root[data-theme="clay"] input[type="password"],
+:root[data-theme="clay"] input[type="date"],
+:root[data-theme="clay"] textarea,
+:root[data-theme="clay"] select {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--input-bg);
+  box-shadow: inset 0 2px 4px rgba(122, 74, 34, 0.08);
+}
+:root[data-theme="clay"][data-mode="dark"] input[type="text"],
+:root[data-theme="clay"][data-mode="dark"] input[type="password"],
+:root[data-theme="clay"][data-mode="dark"] input[type="date"],
+:root[data-theme="clay"][data-mode="dark"] textarea,
+:root[data-theme="clay"][data-mode="dark"] select {
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+:root[data-theme="clay"] input:focus,
+:root[data-theme="clay"] textarea:focus,
+:root[data-theme="clay"] select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+:root[data-theme="clay"] .card-title {
+  font-weight: 700;
+}
+:root[data-theme="clay"] .card-title::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 4px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--primary);
+}
+:root[data-theme="clay"] .card-title .count {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+:root[data-theme="clay"] .user-chip {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+:root[data-theme="clay"] .user-menu,
+:root[data-theme="clay"] .filter-editor .fe-section,
+:root[data-theme="clay"] .popconfirm,
+:root[data-theme="clay"] .mask .modal {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+}
+:root[data-theme="clay"] .toast {
+  background: var(--toast-bg, var(--card));
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-theme="clay"] .alert {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+:root[data-theme="clay"] .alert-error {
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+:root[data-theme="clay"] .alert-success {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+:root[data-theme="clay"] .task-item {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 6px 12px rgba(122, 74, 34, 0.1), inset 0 2px 0 rgba(255, 255, 255, 0.9);
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s,
+    background 0.2s;
+}
+:root[data-theme="clay"][data-mode="dark"] .task-item {
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.26), inset 0 2px 0 rgba(255, 255, 255, 0.05);
+}
+:root[data-theme="clay"] .task-item:hover {
+  background: var(--ghost-hover);
+  transform: translateY(-2px);
+}
+:root[data-theme="clay"] .icon-btn {
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+:root[data-theme="clay"] .progress {
+  background: var(--ghost-bg);
+  box-shadow: inset 0 2px 4px rgba(122, 74, 34, 0.12);
+}
+:root[data-theme="clay"] .progress-bar {
+  background: linear-gradient(90deg, #ff9e78, #f2784b);
+}
+:root[data-theme="clay"] .popconfirm .popconfirm-btn {
+  border-radius: 999px;
+}
+
+/* ===== 瑞士国际主义 (Swiss International) =====
+   黑白 + 单一瑞士红、1px 细线、2px 直角、无阴影，靠字体层级与红色方块建立秩序。
+   与 flat 区分：flat 有轻投影与蓝色；swiss 完全无影、无圆角感、只用红黑。 */
+:root[data-theme="swiss"] {
+  --bg: #ffffff;
+  --card: #ffffff;
+  --border: #e3e3de;
+  --primary-soft: #fdeae8;
+  --code-bg: #f2f2ee;
+  --input-bg: #ffffff;
+  --ghost-bg: #ffffff;
+  --ghost-hover: #f2f2ee;
+  --mask: rgba(17, 17, 17, 0.5);
+  --primary: #da291c;
+  --primary-hover: #b31f15;
+  --focus-ring: rgba(218, 41, 28, 0.22);
+  --text: #111111;
+  --text-2: #555550;
+  --text-3: #77776f;
+  --green: #1f7a4d;
+  --green-soft: #e6f2ec;
+  --amber: #8a5a00;
+  --amber-soft: #fbf0d9;
+  --red: #da291c;
+  --red-soft: #fdeae8;
+  --radius: 2px;
+  --shadow: none;
+  --sb-size: 8px;
+  --sb-thumb: #111111;
+  --sb-thumb-hover: #da291c;
+  --sb-radius: 0px;
+  --sb-track: transparent;
+  --sb-track-border: none;
+  --sb-glow: none;
+  --sb-fw: thin;
+}
+:root[data-theme="swiss"][data-mode="dark"] {
+  --bg: #141414;
+  --card: #1c1c1c;
+  --border: #3a3a3a;
+  --primary-soft: rgba(255, 75, 62, 0.14);
+  --code-bg: #101010;
+  --input-bg: #161616;
+  --ghost-bg: #1c1c1c;
+  --ghost-hover: #262626;
+  --mask: rgba(0, 0, 0, 0.65);
+  --primary: #ff4b3e;
+  --primary-hover: #ff6b60;
+  --focus-ring: rgba(255, 75, 62, 0.28);
+  --text: #f2f2f2;
+  --text-2: #bfbfbf;
+  --text-3: #9a9a9a;
+  --green: #4ade80;
+  --green-soft: rgba(74, 222, 128, 0.12);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.12);
+  --red: #ff4b3e;
+  --red-soft: rgba(255, 75, 62, 0.14);
+  --shadow: none;
+  --sb-thumb: #f2f2f2;
+  --sb-thumb-hover: #ff4b3e;
+}
+:root[data-theme="swiss"] body {
+  font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+  background: var(--bg);
+}
+:root[data-theme="swiss"] .card {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: linear-gradient(var(--primary), var(--primary)) left top / 100% 2px no-repeat, var(--card);
+  box-shadow: none;
+  transition:
+    border-color 0.2s,
+    transform 0.2s;
+}
+:root[data-theme="swiss"] .card:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+:root[data-theme="swiss"] .topbar {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+:root[data-theme="swiss"] .btn {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  box-shadow: none;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+:root[data-theme="swiss"] .btn:hover {
+  border-color: var(--text);
+  background: var(--ghost-hover);
+}
+:root[data-theme="swiss"] .btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+:root[data-theme="swiss"] .btn-primary:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+:root[data-theme="swiss"] .btn-danger {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
+:root[data-theme="swiss"] .btn-danger:hover {
+  background: var(--red);
+  filter: brightness(1.08);
+}
+:root[data-theme="swiss"] .btn-ghost {
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--text-2);
+}
+:root[data-theme="swiss"] input[type="text"],
+:root[data-theme="swiss"] input[type="password"],
+:root[data-theme="swiss"] input[type="date"],
+:root[data-theme="swiss"] textarea,
+:root[data-theme="swiss"] select {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--input-bg);
+}
+:root[data-theme="swiss"] input:focus,
+:root[data-theme="swiss"] textarea:focus,
+:root[data-theme="swiss"] select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+:root[data-theme="swiss"] .card-title {
+  font-weight: 700;
+  line-height: 24px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+:root[data-theme="swiss"] .card-title::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 4px;
+  height: 16px;
+  border-radius: 0;
+  background: var(--primary);
+}
+:root[data-theme="swiss"] .card-title .count {
+  border-radius: 2px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+:root[data-theme="swiss"] .user-chip {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--card);
+  color: var(--text);
+}
+:root[data-theme="swiss"] .user-menu,
+:root[data-theme="swiss"] .filter-editor .fe-section,
+:root[data-theme="swiss"] .popconfirm,
+:root[data-theme="swiss"] .mask .modal {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  box-shadow: none;
+}
+:root[data-theme="swiss"] .toast {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-theme="swiss"] .alert {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+:root[data-theme="swiss"] .alert-error {
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+:root[data-theme="swiss"] .alert-success {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+:root[data-theme="swiss"] .task-item {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--card);
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+:root[data-theme="swiss"] .task-item:hover {
+  border-color: var(--primary);
+  background: var(--ghost-hover);
+}
+:root[data-theme="swiss"] .icon-btn {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--card);
+}
+:root[data-theme="swiss"] .badge,
+:root[data-theme="swiss"] .filter-editor .chips .chip,
+:root[data-theme="swiss"] .filter-editor .btn.btn-more {
+  border-radius: 2px;
+}
+:root[data-theme="swiss"] .progress {
+  border-radius: 2px;
+  background: var(--border);
+}
+:root[data-theme="swiss"] .progress-bar {
+  border-radius: 2px;
+  background: var(--primary);
+}
+:root[data-theme="swiss"] .popconfirm .popconfirm-btn {
+  border-radius: 2px;
 }
 
 /* ---------- 基础 ---------- */
@@ -1552,4 +2625,603 @@ select {
   background: var(--red);
   color: #fff;
   border: 2px outset var(--red);
+}
+
+/* ============================================================
+   主题签名令牌层
+   ------------------------------------------------------------
+   八个主题共用同一套布局、尺寸与交互，差异化只允许走以下令牌：
+     --sig-font-display       标题/数字的展示字体
+     --sig-label-spacing      小标签字距
+     --sig-label-transform    小标签大小写
+     --sig-motion-fast        轻交互过渡时长
+     --sig-motion-base        常规过渡时长
+     --sig-motion-ease        过渡曲线
+     --sig-press-scale        按压缩放（1 = 不缩放）
+     --sig-hover-lift         悬停位移（0 = 不上浮）
+     --sig-deco-accent        装饰主色
+     --sig-deco-accent-w      装饰线/色块厚度
+     --sig-deco-line          分隔线样式
+     --sig-bg-pattern         页面背景纹理（background-image 值）
+     --sig-bg-pattern-size    纹理尺寸
+     --sig-bg-grain           颗粒叠加透明度
+   本层只声明令牌，组件规则按需引用，切换主题不产生位移与重排。
+   其中 --sig-deco-line 暂时保留，供后续分隔线细化使用，当前不参与渲染。
+   ============================================================ */
+
+:root,
+:root:not([data-theme]) {
+  --sig-font-display: "Inter", -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --sig-label-spacing: 0.01em;
+  --sig-label-transform: none;
+  --sig-motion-fast: 150ms;
+  --sig-motion-base: 200ms;
+  --sig-motion-ease: ease;
+  --sig-press-scale: 1;
+  --sig-hover-lift: -1px;
+  --sig-deco-accent: var(--primary);
+  --sig-deco-accent-w: 2px;
+  --sig-deco-line: 1px solid var(--border);
+  --sig-bg-pattern: none;
+  --sig-bg-pattern-size: auto;
+  --sig-bg-grain: 0;
+}
+
+/* 极简扁平：纸面细线，过渡克制，不做按压形变 */
+:root[data-theme="flat"] {
+  --sig-font-display: "Inter", -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --sig-label-spacing: 0.01em;
+  --sig-label-transform: none;
+  --sig-motion-fast: 120ms;
+  --sig-motion-base: 200ms;
+  --sig-motion-ease: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --sig-press-scale: 0.99;
+  --sig-hover-lift: -1px;
+  --sig-deco-accent: var(--primary);
+  --sig-deco-accent-w: 2px;
+  --sig-deco-line: 1px solid var(--border);
+  --sig-bg-pattern: none;
+  --sig-bg-pattern-size: auto;
+  --sig-bg-grain: 0;
+}
+
+/* 瑞士国际主义：网格、编号、全大写小标签，禁位移 */
+:root[data-theme="swiss"] {
+  --sig-font-display: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --sig-label-spacing: 0.12em;
+  --sig-label-transform: uppercase;
+  --sig-motion-fast: 90ms;
+  --sig-motion-base: 140ms;
+  --sig-motion-ease: cubic-bezier(0.2, 0, 0.3, 1);
+  --sig-press-scale: 1;
+  --sig-hover-lift: 0;
+  --sig-deco-accent: var(--primary);
+  --sig-deco-accent-w: 2px;
+  --sig-deco-line: 1px solid var(--border);
+  --sig-bg-pattern: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--text) 6%, transparent) 0 1px,
+    transparent 1px 8.3333%
+  );
+  --sig-bg-pattern-size: auto;
+  --sig-bg-grain: 0;
+}
+
+/* 极光玻璃：慢速流动与高光，允许轻微上浮 */
+:root[data-theme="glass"] {
+  --sig-font-display: "Inter", -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --sig-label-spacing: 0.03em;
+  --sig-label-transform: none;
+  --sig-motion-fast: 220ms;
+  --sig-motion-base: 320ms;
+  --sig-motion-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --sig-press-scale: 0.98;
+  --sig-hover-lift: -2px;
+  --sig-deco-accent: var(--primary);
+  --sig-deco-accent-w: 1px;
+  --sig-deco-line: 1px solid var(--border);
+  --sig-bg-pattern: none;
+  --sig-bg-pattern-size: auto;
+  --sig-bg-grain: 0.035;
+}
+
+/* 粘土拟态：捏塑手感，回弹曲线，允许上浮 */
+:root[data-theme="clay"] {
+  --sig-font-display: "Nunito", "Quicksand", "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --sig-label-spacing: 0.02em;
+  --sig-label-transform: none;
+  --sig-motion-fast: 160ms;
+  --sig-motion-base: 260ms;
+  --sig-motion-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --sig-press-scale: 0.97;
+  --sig-hover-lift: -3px;
+  --sig-deco-accent: var(--primary);
+  --sig-deco-accent-w: 4px;
+  --sig-deco-line: 1px solid var(--border);
+  --sig-bg-pattern: none;
+  --sig-bg-pattern-size: auto;
+  --sig-bg-grain: 0.02;
+}
+
+/* 新拟态：单向光源、压印，靠阴影深浅反馈，不位移 */
+:root[data-theme="neo"] {
+  --sig-font-display: "Inter", -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --sig-label-spacing: 0.02em;
+  --sig-label-transform: none;
+  --sig-motion-fast: 150ms;
+  --sig-motion-base: 200ms;
+  --sig-motion-ease: ease-out;
+  --sig-press-scale: 1;
+  --sig-hover-lift: 0;
+  --sig-deco-accent: var(--primary);
+  --sig-deco-accent-w: 3px;
+  --sig-deco-line: 1px solid var(--border);
+  --sig-bg-pattern: none;
+  --sig-bg-pattern-size: auto;
+  --sig-bg-grain: 0;
+}
+
+/* 像素游戏：硬边、分段、步进动画，棋盘抖动底纹 */
+:root[data-theme="pixel"] {
+  --sig-font-display: "Press Start 2P", "Courier New", Consolas, Monaco, monospace;
+  --sig-label-spacing: 0.06em;
+  --sig-label-transform: uppercase;
+  --sig-motion-fast: 80ms;
+  --sig-motion-base: 120ms;
+  --sig-motion-ease: steps(2, end);
+  --sig-press-scale: 1;
+  --sig-hover-lift: 0;
+  --sig-deco-accent: var(--primary);
+  --sig-deco-accent-w: 3px;
+  --sig-deco-line: 1px solid var(--border);
+  --sig-bg-pattern: repeating-conic-gradient(
+    color-mix(in srgb, var(--text) 5%, transparent) 0 25%,
+    transparent 0 50%
+  );
+  --sig-bg-pattern-size: 8px 8px;
+  --sig-bg-grain: 0;
+}
+
+/* 复古互联网：Win95 立体边、瞬时反馈，无位移 */
+:root[data-theme="retro"] {
+  --sig-font-display: "Tahoma", "MS Sans Serif", "Microsoft YaHei", system-ui, sans-serif;
+  --sig-label-spacing: 0.02em;
+  --sig-label-transform: none;
+  --sig-motion-fast: 60ms;
+  --sig-motion-base: 100ms;
+  --sig-motion-ease: linear;
+  --sig-press-scale: 1;
+  --sig-hover-lift: 0;
+  --sig-deco-accent: #000080;
+  --sig-deco-accent-w: 2px;
+  --sig-deco-line: 1px solid var(--border);
+  --sig-bg-pattern: none;
+  --sig-bg-pattern-size: auto;
+  --sig-bg-grain: 0;
+}
+
+/* 粗野主义：超大粗字、黄色高亮、瞬切，无位移 */
+:root[data-theme="brutal"] {
+  --sig-font-display: "JetBrains Mono", "Courier New", Consolas, "PingFang SC", "Microsoft YaHei", monospace;
+  --sig-label-spacing: -0.01em;
+  --sig-label-transform: uppercase;
+  --sig-motion-fast: 0ms;
+  --sig-motion-base: 60ms;
+  --sig-motion-ease: linear;
+  --sig-press-scale: 1;
+  --sig-hover-lift: 0;
+  --sig-deco-accent: #ffd60a;
+  --sig-deco-accent-w: 4px;
+  --sig-deco-line: 1px solid var(--border);
+  --sig-bg-pattern: none;
+  --sig-bg-pattern-size: auto;
+  --sig-bg-grain: 0;
+}
+
+/* ============================================================
+   主题签名应用层
+   ------------------------------------------------------------
+   只消费上方 --sig-* 令牌：改绘制方式、字体与动效节奏，
+   不改字号、内边距、边框宽度，切换主题不产生位移与重排。
+   ============================================================ */
+
+/* 1. 卡片标题：各主题展示字体 + 尾部装饰线（flex 填充剩余空间） */
+:root[data-theme] .card-title {
+  font-family: var(--sig-font-display);
+}
+:root[data-theme] .card-title::after {
+  content: "";
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--sig-deco-accent-w);
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--sig-deco-accent);
+  opacity: 0.35;
+}
+/* 硬边主题：装饰线更实、直角 */
+:root[data-theme="swiss"] .card-title::after,
+:root[data-theme="pixel"] .card-title::after,
+:root[data-theme="brutal"] .card-title::after {
+  border-radius: 0;
+  opacity: 0.9;
+}
+/* 复古互联网：双线凹槽感 */
+:root[data-theme="retro"] .card-title::after {
+  border-radius: 0;
+  background: linear-gradient(
+    var(--sig-deco-accent) 0 1px,
+    transparent 1px 2px
+  );
+  opacity: 0.85;
+}
+
+/* 2. 单行标签：字距与大小写（只作用于标题内的计数，避免行内其他元素被推移） */
+:root[data-theme] .card-title .count {
+  letter-spacing: var(--sig-label-spacing);
+  text-transform: var(--sig-label-transform);
+}
+/* 硬边主题：徽标与计数改直角，与前后的方角装饰成套 */
+:root[data-theme="swiss"] .badge,
+:root[data-theme="pixel"] .badge,
+:root[data-theme="retro"] .badge,
+:root[data-theme="brutal"] .badge,
+:root[data-theme="swiss"] .card-title .count,
+:root[data-theme="pixel"] .card-title .count,
+:root[data-theme="retro"] .card-title .count,
+:root[data-theme="brutal"] .card-title .count {
+  border-radius: 0;
+}
+/* 新拟态：标题压印，随亮暗切换光源方向 */
+:root[data-theme="neo"] .card-title {
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.75),
+    0 -1px 0 rgba(0, 0, 0, 0.06);
+}
+:root[data-theme="neo"][data-mode="dark"] .card-title {
+  text-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.55),
+    0 -1px 0 rgba(255, 255, 255, 0.04);
+}
+/* 瑞士/粗野：标题走大写与紧凑字距，强化字体即排版 */
+:root[data-theme="swiss"] .card-title,
+:root[data-theme="brutal"] .card-title {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* 3. 卡片：统一由令牌控制动效节奏与悬停位移 */
+:root[data-theme] .card {
+  transition:
+    box-shadow var(--sig-motion-base) var(--sig-motion-ease),
+    transform var(--sig-motion-base) var(--sig-motion-ease),
+    border-color var(--sig-motion-fast) var(--sig-motion-ease);
+}
+:root[data-theme="flat"] .card:hover,
+:root[data-theme="swiss"] .card:hover,
+:root[data-theme="glass"] .card:hover,
+:root[data-theme="clay"] .card:hover {
+  transform: translateY(var(--sig-hover-lift));
+}
+
+/* 4. 按钮按压：只有允许形变的主题才缩放，硬边主题保留原有位移反馈 */
+:root[data-theme] .btn {
+  transition:
+    background var(--sig-motion-fast) var(--sig-motion-ease),
+    border-color var(--sig-motion-fast) var(--sig-motion-ease),
+    color var(--sig-motion-fast) var(--sig-motion-ease),
+    transform var(--sig-motion-fast) var(--sig-motion-ease);
+}
+:root[data-theme="flat"] .btn:active:not(:disabled),
+:root[data-theme="glass"] .btn:active:not(:disabled),
+:root[data-theme="clay"] .btn:active:not(:disabled) {
+  transform: scale(var(--sig-press-scale));
+}
+
+/* 5. 页面底纹：瑞士十二列网格 / 像素棋盘（透明度极低，不影响阅读） */
+:root[data-theme="swiss"] body,
+:root[data-theme="pixel"] body {
+  background-image: var(--sig-bg-pattern);
+  background-size: var(--sig-bg-pattern-size);
+}
+
+/* 6. 进度条签名纹理（只加绘制层，不改高度与圆角尺寸档） */
+/* 像素游戏：分段方块 */
+:root[data-theme="pixel"] .progress,
+:root[data-theme="pixel"] .progress-bar,
+:root[data-theme="retro"] .progress,
+:root[data-theme="retro"] .progress-bar,
+:root[data-theme="brutal"] .progress,
+:root[data-theme="brutal"] .progress-bar {
+  border-radius: 0;
+}
+:root[data-theme="pixel"] .progress-bar {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(45, 42, 38, 0.22) 0 2px,
+    transparent 2px 10px
+  );
+}
+/* 复古互联网：经典分段色块 */
+:root[data-theme="retro"] .progress-bar {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 8px,
+    rgba(255, 255, 255, 0.6) 8px 10px
+  );
+}
+/* 粗野主义：黄底斜纹 */
+:root[data-theme="brutal"] .progress-bar {
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(17, 17, 17, 0.85) 0 4px,
+    transparent 4px 12px
+  );
+}
+/* 极光玻璃：流动高光 */
+:root[data-theme="glass"] .progress-bar {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.6) 50%,
+    transparent 100%
+  );
+  background-size: 45% 100%;
+  background-repeat: no-repeat;
+  animation: sig-shimmer 2.6s linear infinite;
+}
+@keyframes sig-shimmer {
+  0% {
+    background-position: -60% 0;
+  }
+  100% {
+    background-position: 160% 0;
+  }
+}
+
+/* 无障碍：偏好减少动效时关闭装饰动画、压缩过渡 */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="glass"] .progress-bar {
+    animation: none;
+  }
+  :root[data-theme] .card,
+  :root[data-theme] .btn {
+    transition-duration: 1ms;
+  }
+}
+
+/* ============================================================
+   主题个性补充层
+   ------------------------------------------------------------
+   在通用签名之上补各主题独有的装饰，仍然只动绘制层，
+   不改任何盒模型尺寸，保证切换主题零位移。
+   ============================================================ */
+
+/* 极简扁平：虚线发丝线替代色块线 */
+:root[data-theme="flat"] .card-title::after {
+  height: 1px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--text-3) 0 4px,
+    transparent 4px 8px
+  );
+  opacity: 0.4;
+}
+
+/* 瑞士国际主义：标题尾部显示两位区块编号，字体即排版 */
+body {
+  counter-reset: cardsec;
+}
+:root[data-theme="swiss"] .card-title {
+  counter-increment: cardsec;
+}
+:root[data-theme="swiss"] .card-title::after {
+  content: counter(cardsec, decimal-leading-zero);
+  flex: 0 0 auto;
+  margin-left: auto;
+  height: auto;
+  background: none;
+  color: var(--primary);
+  font-family: var(--sig-font-display);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  opacity: 0.9;
+}
+
+/* 新拟态：标题线做凹槽，进度槽内凹，强化单向光源 */
+:root[data-theme="neo"] .card-title::after {
+  height: 1px;
+  background: none;
+  box-shadow:
+    inset 0 1px 0 rgba(0, 0, 0, 0.15),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.8);
+  opacity: 1;
+}
+:root[data-theme="neo"][data-mode="dark"] .card-title::after {
+  box-shadow:
+    inset 0 1px 0 rgba(0, 0, 0, 0.5),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+}
+:root[data-theme="neo"] .progress {
+  box-shadow:
+    inset 2px 2px 4px rgba(0, 0, 0, 0.12),
+    inset -2px -2px 4px rgba(255, 255, 255, 0.7);
+}
+:root[data-theme="neo"][data-mode="dark"] .progress {
+  box-shadow:
+    inset 2px 2px 4px rgba(0, 0, 0, 0.4),
+    inset -2px -2px 4px rgba(255, 255, 255, 0.04);
+}
+
+/* 粘土拟态：装饰线向右渐隐，像抹开的陶土 */
+:root[data-theme="clay"] .card-title::after {
+  background: linear-gradient(90deg, var(--sig-deco-accent), transparent);
+  opacity: 0.55;
+}
+
+/* 极光玻璃：全屏细颗粒，强化玻璃通透质感 */
+:root[data-theme="glass"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: var(--sig-bg-grain);
+  background-image: radial-gradient(
+    rgba(120, 140, 180, 0.9) 0.5px,
+    transparent 0.6px
+  );
+  background-size: 3px 3px;
+}
+
+/* 粗野主义：标题改黑色粗规，徽标加硬投影 */
+:root[data-theme="brutal"] .card-title::after {
+  height: 4px;
+  background: var(--text);
+  border-radius: 0;
+  opacity: 1;
+}
+:root[data-theme="brutal"] .badge {
+  box-shadow: 2px 2px 0 var(--border);
+}
+
+/* 复古互联网：标题本身就是 Win95 标题栏，隐去尾部装饰线 */
+:root[data-theme="retro"] .card-title::after {
+  content: none;
+}
+
+/* ============================================================
+   按钮动效层
+   ------------------------------------------------------------
+   把切换胶囊的八种手感延伸到所有 .btn 与 .icon-btn，
+   只动 transform / box-shadow / filter / 颜色，不动盒模型。
+   ============================================================ */
+
+/* ---- 瑞士国际主义：无缓动的硬切，悬停抬 1px、按下压 1px ---- */
+:root[data-theme="swiss"] .btn,
+:root[data-theme="swiss"] .icon-btn {
+  transition:
+    transform 60ms steps(1, end),
+    background-color 60ms steps(1, end),
+    border-color 60ms steps(1, end),
+    color 60ms steps(1, end);
+}
+:root[data-theme="swiss"] .btn:hover:not(:disabled),
+:root[data-theme="swiss"] .icon-btn:hover {
+  transform: translateY(-1px);
+}
+:root[data-theme="swiss"] .btn:active:not(:disabled),
+:root[data-theme="swiss"] .icon-btn:active {
+  transform: translateY(1px);
+}
+
+/* ---- 极光玻璃：慢速上浮 + 冷色辉光，按下轻微收缩 ---- */
+:root[data-theme="glass"] .btn,
+:root[data-theme="glass"] .icon-btn {
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 260ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    filter 180ms ease;
+}
+:root[data-theme="glass"] .btn:hover:not(:disabled),
+:root[data-theme="glass"] .icon-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(56, 189, 248, 0.22);
+}
+:root[data-theme="glass"] .btn:active:not(:disabled),
+:root[data-theme="glass"] .icon-btn:active {
+  transform: translateY(0) scale(0.97);
+  box-shadow: 0 2px 6px rgba(56, 189, 248, 0.2);
+  transition-duration: 90ms;
+}
+
+/* ---- 粘土拟态：弹性上浮，按下软塌收回 ---- */
+:root[data-theme="clay"] .btn,
+:root[data-theme="clay"] .icon-btn {
+  transition:
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+:root[data-theme="clay"] .btn:hover:not(:disabled),
+:root[data-theme="clay"] .icon-btn:hover {
+  transform: translateY(-2px);
+}
+:root[data-theme="clay"] .btn:active:not(:disabled),
+:root[data-theme="clay"] .icon-btn:active {
+  transform: scale(0.96);
+  box-shadow: inset 0 3px 6px rgba(122, 74, 34, 0.22);
+  transition-duration: 110ms;
+}
+
+/* ---- 粗野主义：贴纸式错位，悬停左上加硬影，按下归位 ---- */
+:root[data-theme="brutal"] .btn,
+:root[data-theme="brutal"] .icon-btn {
+  transition:
+    transform 80ms cubic-bezier(0.2, 0.9, 0.3, 1.2),
+    box-shadow 80ms cubic-bezier(0.2, 0.9, 0.3, 1.2),
+    background-color 80ms ease,
+    border-color 80ms ease,
+    color 80ms ease;
+}
+:root[data-theme="brutal"] .btn:hover:not(:disabled),
+:root[data-theme="brutal"] .icon-btn:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: var(--shadow);
+}
+:root[data-theme="brutal"] .btn:active:not(:disabled),
+:root[data-theme="brutal"] .icon-btn:active {
+  transform: translate(0, 0);
+  box-shadow: 0 0 0 transparent;
+}
+/* 暗色下主色是近白，主按钮文字必须改深色 */
+:root[data-theme="brutal"][data-mode="dark"] .btn-primary {
+  color: #111111;
+}
+
+/* ---- 其余主题的图标按钮补齐同类手感 ---- */
+:root[data-theme="flat"] .icon-btn {
+  transition:
+    transform 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+:root[data-theme="flat"] .icon-btn:hover {
+  transform: scale(1.06);
+}
+:root[data-theme="flat"] .icon-btn:active {
+  transform: scale(0.94);
+}
+:root[data-theme="pixel"] .icon-btn:active {
+  transform: translate(2px, 2px);
+}
+:root[data-theme="neo"] .icon-btn {
+  transition:
+    box-shadow 250ms ease,
+    transform 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+:root[data-theme="neo"] .icon-btn:hover {
+  box-shadow: var(--neo-out-sm);
+}
+:root[data-theme="neo"] .icon-btn:active {
+  box-shadow: var(--neo-inset-sm);
+  transform: none;
+}
+:root[data-theme="retro"] .icon-btn:active {
+  transform: translate(1px, 1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme] .btn,
+  :root[data-theme] .icon-btn {
+    transition-duration: 1ms;
+  }
 }

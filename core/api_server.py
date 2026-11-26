@@ -1238,7 +1238,7 @@ class DownloadHandler(http.server.BaseHTTPRequestHandler):
                 self._server_error(e)
         elif path == '/theme':
             # 保存/取消当前账号的默认主题（顶栏星星）：
-            # theme 为四主题 id 之一时保存；null/空串时取消默认（恢复随机）
+            # theme 为合法主题 id 之一时保存；null/空串时取消默认（恢复随机）
             try:
                 data = self._read_json_body()
                 if data is None:

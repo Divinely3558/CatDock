@@ -9,7 +9,8 @@
     格式 {"<管理员用户名>": "<主题 id>"}，按用户名分键
   - "random" 值（或文件/键不存在）即随机：打开页面恢复会话随机主题
   - 再次点击已点亮的星星时写入 "random"，文件始终保留
-  - 主题 id 白名单与前端四主题保持一致：flat / neo / pixel / retro
+  - 主题 id 白名单与前端八主题保持一致：
+    flat / swiss / glass / clay / neo / pixel / retro / brutal
 """
 import json
 import os
@@ -19,7 +20,7 @@ import app_config as cfg
 from app_logger import log_error
 
 # 与 web/shared.js 的 THEMES 一致
-VALID_THEMES = ('flat', 'neo', 'pixel', 'retro')
+VALID_THEMES = ('flat', 'swiss', 'glass', 'clay', 'neo', 'pixel', 'retro', 'brutal')
 
 # "default"/管理员键 的随机占位值：取消收藏时不删文件，改写为此值
 RANDOM = 'random'

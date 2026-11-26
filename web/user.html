@@ -728,127 +728,209 @@
         margin-bottom: 0;
       }
 
-      /* ---- 像素风：方角 + 粗描边 + 像素阴影 ---- */
+      /* ---- 输出格式胶囊：单滑块方案 ----
+         8 个主题共用同一个滑块，只动 transform，文字单独过渡颜色。
+         主题差异只体现在滑块与轨道的静态外观上，因此全部丝滑。 */
+      .fmt-radios {
+        position: relative;
+      }
+      .fmt-radios::before {
+        content: "";
+        position: absolute;
+        top: var(--th-inset, 0px);
+        bottom: var(--th-inset, 0px);
+        left: var(--th-inset, 0px);
+        width: calc(50% - var(--th-inset, 0px) * 2);
+        border-radius: inherit;
+        background: var(--primary);
+        pointer-events: none;
+        transform: translateX(0);
+        transition: transform 280ms cubic-bezier(0.2, 0.7, 0.2, 1);
+        will-change: transform;
+      }
+      .fmt-radios:has(> .fmt-radio[data-value="mkv"].checked)::before {
+        transform: translateX(calc(100% + var(--th-inset, 0px) * 2));
+      }
+      .fmt-radio {
+        position: relative;
+        z-index: 1;
+        border: none;
+        padding: 0 16px;
+        background: transparent;
+        transition: color 160ms ease;
+      }
+      .fmt-radio:hover:not(.checked) {
+        background: transparent;
+        color: var(--primary);
+      }
+      .fmt-radio.checked,
+      .fmt-radio.checked:hover {
+        background: transparent;
+        box-shadow: none;
+        color: #fff;
+      }
+      .fmt-radio.checked svg.i {
+        color: currentColor;
+      }
+
+      /* ---- 像素风：方角 + 粗描边 + 内侧像素硬影 ---- */
       :root[data-theme="pixel"] .fmt-radios {
         border: 3px solid var(--border);
         border-radius: 0;
       }
-      :root[data-theme="pixel"] .fmt-radio {
-        border-right: 3px solid var(--border);
-        font-weight: 700;
-        font-size: 13px;
-      }
-      :root[data-theme="pixel"] .fmt-radio:first-child {
-        border-top-left-radius: 0;
-        border-bottom-left-radius: 0;
-      }
-      :root[data-theme="pixel"] .fmt-radio:last-child {
-        border-top-right-radius: 0;
-        border-bottom-right-radius: 0;
-      }
-      :root[data-theme="pixel"] .fmt-radio:hover {
-        background: var(--primary-soft);
-        color: var(--primary);
-      }
-      :root[data-theme="pixel"] .fmt-radio.checked {
-        background: var(--primary);
-        color: #fff;
-        box-shadow: 3px 3px 0 rgba(45,42,38,.25);
-      }
-      :root[data-theme="pixel"] .fmt-radio.checked:hover {
-        background: var(--primary-hover);
-        filter: brightness(1.1);
-      }
       :root[data-theme="pixel"][data-mode="dark"] .fmt-radios {
         border-color: var(--primary);
       }
-      :root[data-theme="pixel"][data-mode="dark"] .fmt-radio {
-        border-right-color: var(--primary);
+      :root[data-theme="pixel"] .fmt-radio {
+        font-weight: 700;
+        font-size: 13px;
       }
-      :root[data-theme="pixel"][data-mode="dark"] .fmt-radio.checked {
-        box-shadow: 3px 3px 0 rgba(255,107,0,.3);
+      :root[data-theme="pixel"] .fmt-radios::before {
+        --th-inset: 0px;
+        box-shadow: inset -4px -4px 0 rgba(45, 42, 38, 0.25);
+        transition-duration: 240ms;
       }
-      :root[data-theme="pixel"][data-mode="dark"] .fmt-radio.checked:hover {
-        filter: brightness(1.15);
+      :root[data-theme="pixel"][data-mode="dark"] .fmt-radios::before {
+        box-shadow: inset -4px -4px 0 rgba(255, 107, 0, 0.3);
       }
 
-      /* ---- 新拟态：无边框 + 凹陷容器 + 凸起选中 ---- */
+      /* ---- 新拟态：凹陷轨道 + 凸起滑块 ---- */
       :root[data-theme="neo"] .fmt-radios {
         border: none;
-        box-shadow: var(--neo-inset-sm);
         border-radius: 12px;
-        padding: 4px;
+        padding: 0;
         background: var(--card);
+        box-shadow: var(--neo-inset-sm);
       }
       :root[data-theme="neo"] .fmt-radio {
-        border-right: none;
-        border-radius: 10px;
-        padding: 8px 16px;
+        border-radius: 0;
       }
-      :root[data-theme="neo"] .fmt-radio:first-child {
-        border-top-left-radius: 10px;
-        border-bottom-left-radius: 10px;
+      :root[data-theme="neo"] .fmt-radios::before {
+        --th-inset: 4px;
+        border-radius: 8px;
+        box-shadow:
+          inset 0 2px 0 rgba(255, 255, 255, 0.4),
+          inset 0 -3px 6px rgba(0, 0, 0, 0.12);
+        transition-duration: 300ms;
       }
-      :root[data-theme="neo"] .fmt-radio:last-child {
-        border-top-right-radius: 10px;
-        border-bottom-right-radius: 10px;
-      }
-      :root[data-theme="neo"] .fmt-radio:hover {
-        background: var(--ghost-hover);
-      }
-      :root[data-theme="neo"] .fmt-radio.checked {
-        background: var(--primary);
-        color: #fff;
-        box-shadow: 3px 3px 6px rgba(163,177,198,.4), -3px -3px 6px rgba(255,255,255,.7);
-      }
-      :root[data-theme="neo"] .fmt-radio.checked:hover {
-        background: var(--primary-hover);
-        box-shadow: 4px 4px 8px rgba(163,177,198,.45), -4px -4px 8px rgba(255,255,255,.75);
-      }
-      :root[data-theme="neo"][data-mode="dark"] .fmt-radio.checked {
-        box-shadow: 3px 3px 6px rgba(0,0,0,.35), -3px -3px 6px rgba(255,255,255,.04);
-      }
-      :root[data-theme="neo"][data-mode="dark"] .fmt-radio.checked:hover {
-        box-shadow: 4px 4px 8px rgba(0,0,0,.4), -4px -4px 8px rgba(255,255,255,.05);
+      :root[data-theme="neo"][data-mode="dark"] .fmt-radios::before {
+        box-shadow:
+          inset 0 2px 0 rgba(255, 255, 255, 0.08),
+          inset 0 -3px 6px rgba(0, 0, 0, 0.45);
       }
 
-      /* ---- 复古互联网：outset 边框 + 按下 inset ---- */
+      /* ---- 复古互联网：outset 轨道 + 斜面滑块 ---- */
       :root[data-theme="retro"] .fmt-radios {
         border: 2px outset var(--border);
         border-radius: 0;
       }
-      :root[data-theme="retro"] .fmt-radio {
-        border-right: 2px outset var(--border);
-        font-size: 12px;
-        font-weight: 500;
-      }
-      :root[data-theme="retro"] .fmt-radio:first-child {
-        border-top-left-radius: 0;
-        border-bottom-left-radius: 0;
-      }
-      :root[data-theme="retro"] .fmt-radio:last-child {
-        border-top-right-radius: 0;
-        border-bottom-right-radius: 0;
-      }
-      :root[data-theme="retro"] .fmt-radio:hover {
-        background: var(--ghost-hover);
-      }
-      :root[data-theme="retro"] .fmt-radio.checked {
-        border-style: inset;
-        background: var(--primary);
-        color: #fff;
-      }
-      :root[data-theme="retro"] .fmt-radio.checked:hover {
-        filter: brightness(1.1);
-      }
       :root[data-theme="retro"][data-mode="dark"] .fmt-radios {
         border: 2px outset var(--bevel);
       }
-      :root[data-theme="retro"][data-mode="dark"] .fmt-radio {
-        border-right-color: var(--border);
+      :root[data-theme="retro"] .fmt-radio {
+        font-size: 12px;
+        font-weight: 500;
       }
-      :root[data-theme="retro"][data-mode="dark"] .fmt-radio.checked:hover {
-        filter: brightness(1.15);
+      :root[data-theme="retro"] .fmt-radios::before {
+        --th-inset: 2px;
+        box-shadow:
+          inset 1px 1px 0 rgba(255, 255, 255, 0.45),
+          inset -1px -1px 0 rgba(0, 0, 0, 0.35);
+        transition-duration: 240ms;
+      }
+
+      /* ---- 极简扁平：细线轨道 + 实心蓝滑块 ---- */
+      :root[data-theme="flat"] .fmt-radios {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--input-bg);
+      }
+
+      /* ---- 瑞士国际主义：黑框直角 + 红滑块 + 全大写字距 ---- */
+      :root[data-theme="swiss"] .fmt-radios {
+        border: 2px solid var(--text);
+        border-radius: 0;
+        background: var(--card);
+      }
+      :root[data-theme="swiss"] .fmt-radio {
+        font-size: 13px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      :root[data-theme="swiss"][data-mode="dark"] .fmt-radio.checked {
+        color: #111111;
+      }
+
+      /* ---- 极光玻璃：磨砂轨道 + 渐变发光滑块 ---- */
+      :root[data-theme="glass"] .fmt-radios {
+        border: 1px solid var(--glass-brd);
+        border-radius: 12px;
+        background: var(--glass-ctl);
+        -webkit-backdrop-filter: blur(10px) saturate(140%);
+        backdrop-filter: blur(10px) saturate(140%);
+        box-shadow: inset 0 1px 0 var(--glass-top);
+      }
+      :root[data-theme="glass"] .fmt-radios::before {
+        --th-inset: 3px;
+        background: linear-gradient(135deg, var(--primary), #38bdf8);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.6),
+          inset 0 -8px 14px rgba(2, 132, 199, 0.3);
+        transition-duration: 320ms;
+      }
+
+      /* ---- 粘土拟态：凹陷胶囊轨道 + 凸起药丸滑块 ---- */
+      :root[data-theme="clay"] .fmt-radios {
+        border: none;
+        border-radius: 999px;
+        background: var(--card);
+        box-shadow:
+          inset 2px 2px 6px rgba(122, 74, 34, 0.16),
+          inset -2px -2px 6px rgba(255, 255, 255, 0.9);
+      }
+      :root[data-theme="clay"][data-mode="dark"] .fmt-radios {
+        box-shadow:
+          inset 2px 2px 6px rgba(0, 0, 0, 0.5),
+          inset -2px -2px 6px rgba(255, 255, 255, 0.06);
+      }
+      :root[data-theme="clay"] .fmt-radios::before {
+        --th-inset: 3px;
+        border-radius: 999px;
+        box-shadow:
+          inset 0 2px 0 rgba(255, 255, 255, 0.45),
+          inset 0 -3px 8px rgba(122, 74, 34, 0.25);
+        transition-duration: 340ms;
+      }
+      :root[data-theme="clay"][data-mode="dark"] .fmt-radios::before {
+        box-shadow:
+          inset 0 2px 0 rgba(255, 255, 255, 0.08),
+          inset 0 -3px 8px rgba(0, 0, 0, 0.45);
+      }
+
+      /* ---- 粗野主义：粗黑框硬影 + 黄色滑块 + 黑色内框 ---- */
+      :root[data-theme="brutal"] .fmt-radios {
+        border: 2px solid var(--border);
+        border-radius: 0;
+        background: var(--input-bg);
+        box-shadow: var(--shadow);
+      }
+      :root[data-theme="brutal"] .fmt-radio {
+        font-weight: 700;
+      }
+      :root[data-theme="brutal"] .fmt-radios::before {
+        --th-inset: 3px;
+        background: var(--accent);
+        box-shadow: inset 0 0 0 3px #111111;
+        transition-duration: 220ms;
+      }
+      :root[data-theme="brutal"] .fmt-radio.checked {
+        color: #111111;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .fmt-radios::before {
+          transition-duration: 1ms;
+        }
       }
 
       @media (max-width: 480px) {
