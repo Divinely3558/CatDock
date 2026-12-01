@@ -16,6 +16,37 @@ val keystoreProps = Properties().apply {
     }
 }
 
+// ====== 版本号：唯一来源 Android/VERSION（单行 PEP440，如 1.2.5 / 1.2.6a0 / 1.2.6.post0）======
+// versionName 直接取文件原文；versionCode 由 X.Y.Z 与后缀推导，保证 a < b < rc < 正式 < post 且单调递增。
+// 格式不合规时直接构建失败，避免版本号漂移。
+val versionFile = rootProject.file("VERSION")
+val appVersion = if (versionFile.isFile) versionFile.readText().trim() else ""
+val versionMatch = Regex("""^(\d+)\.(\d+)\.(\d+)(?:(a|b|rc)(\d+))?(?:\.post(\d+))?$""")
+    .matchEntire(appVersion)
+    ?: throw GradleException(
+        "Android/VERSION 内容不合法（需符合 PEP440：X.Y.Z[{a|b|rc}N][.postN]），当前值：\"$appVersion\""
+    )
+val vMajor = versionMatch.groupValues[1].toInt()
+val vMinor = versionMatch.groupValues[2].toInt()
+val vPatch = versionMatch.groupValues[3].toInt()
+val vPreKind = versionMatch.groupValues[4]
+val vPreNum = versionMatch.groupValues[5].ifEmpty { "0" }.toInt()
+val vPostNum = versionMatch.groupValues[6]
+if (vPreKind.isNotEmpty() && vPostNum.isNotEmpty()) {
+    throw GradleException("Android/VERSION 不支持同时带预发布与 post 后缀：\"$appVersion\"")
+}
+if (vMajor > 209 || vMinor > 99 || vPatch > 99 || vPreNum > 99 || (vPostNum.toIntOrNull() ?: 0) > 99) {
+    throw GradleException("Android/VERSION 超出约束（X ≤ 209，Y/Z/N ≤ 99）：\"$appVersion\"")
+}
+val vTier = when {
+    vPreKind == "a" -> 100 + vPreNum
+    vPreKind == "b" -> 200 + vPreNum
+    vPreKind == "rc" -> 300 + vPreNum
+    vPostNum.isNotEmpty() -> 500 + vPostNum.toInt()
+    else -> 400
+}
+val appVersionCode = (vMajor * 10000 + vMinor * 100 + vPatch) * 1000 + vTier
+
 android {
     namespace = "com.catdock.app"
     compileSdk = 35
@@ -24,8 +55,8 @@ android {
         applicationId = "com.catdock.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.2.5"
+        versionCode = appVersionCode
+        versionName = appVersion
     }
 
     signingConfigs {

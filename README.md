@@ -8,7 +8,7 @@
 
 - 🐳 轻量 Debian 镜像、非 root 用户运行；`host` 网络 + dual-stack 监听，直接取得客户端真实 IPv4/IPv6（避免 bridge NAT 把所有连接记成网关 IP 而误封宿主入口）
 - 💾 配置、用户数据、缓存与成品持久化到宿主机四个挂载卷，重建容器不丢数据；默认 SQLite（`config/data.db`，零依赖），设 `DATABASE_URL=mysql://…` 切换 MySQL（切换视为全新部署，不自动迁移）
-- 🏷️ 版本号以 `web/VERSION` 单行文本为唯一来源，banner、管理端顶栏、「服务信息」卡片、`GET /{prefix}/config` 展示同一版本号（登录页不显示版本号）
+- 🏷️ 版本号遵循 PEP440 且分两条独立轨：网页以 `web/VERSION` 单行文本为唯一来源（`YY.MM.DD[{a|b|rc}N][.postN]`），Android 以 `Android/VERSION` 为唯一来源（`X.Y.Z[{a|b|rc}N][.postN]`，`versionName` 取原文、`versionCode` 自动推导）；banner、管理端顶栏、「服务信息」卡片、`GET /{prefix}/config` 展示同一网页版本号（登录页不显示版本号）
 - ⏱️ 启动前自动等待网络就绪；30 秒请求超时；SIGTERM/SIGINT 优雅关闭；日志统一北京时间；启动时清空各用户 `failure.log` 以允许重试此前失败的 URL
 
 **接入与认证**
@@ -89,7 +89,7 @@ catdock/
 │   ├── admin.html       # 🛠️ 管理控制台（管理员）
 │   ├── shared.css       # 🎨 三页共享样式（经占位符注入各页面）
 │   ├── shared.js        # ✨ 三页共享脚本（会话随机色板/亮暗记忆/顶栏菜单）
-│   ├── VERSION          # 🏷️ 版本号唯一来源（单行纯文本，无扩展名，如 26.10.24）
+│   ├── VERSION          # 🏷️ 版本号唯一来源（单行纯文本，无扩展名，PEP440 日期轨如 26.12.1）
 │   ├── favicon.ico      # 🌐 网页图标
 │   ├── vendor/          # 📦 前端第三方库（hls.min.js，构建时内联进 user.html）
 │   └── svg/             # 🎨 主题图标 SVG 素材（按用途分类，供页面内联使用，不随镜像打包）
@@ -107,10 +107,12 @@ catdock/
 │   │   ├── CatdockApp.kt      # 🧩 Application 装配
 │   │   └── CrashHandler.kt    # 🐞 崩溃捕获与反馈页
 │   ├── app/build.gradle.kts   # 📦 应用配置（applicationId / minSdk 24 / targetSdk 35）
+│   ├── VERSION          # 🏷️ Android 版本号唯一来源（PEP440 语义轨如 1.2.5）
 │   └── gradlew          # 🔧 Gradle Wrapper（构建需 JDK 17 + Android SDK 35）
 ├── sh/                  # 📜 Shell 脚本
 │   ├── entrypoint.sh    # 🚀 容器启动脚本
-│   └── deploy.sh        # 📦 镜像构建/推送/清理脚本（本地使用；仓库不写死 token，凭证走 --token 或 GH_TOKEN/GITHUB_TOKEN）
+│   ├── deploy.sh        # 📦 镜像构建/推送/清理脚本（本地使用；仓库不写死 token，凭证走 --token 或 GH_TOKEN/GITHUB_TOKEN）
+│   └── bump_version.sh  # 🏷️ 版本号维护（PEP440：网页日期轨 / Android 语义轨，自动推导 versionCode）
 ├── config/              # ⚙️ 配置模板（系统级开关走 docker-compose 环境变量，无配置文件）
 │   ├── admin_config.example.json # 🔑 管理员热配置模板（真实 admin_config.json 运行时挂载）
 │   └── filter_rules.json    # 🔍 过滤规则配置（广告拦截 + 文件名过滤）
@@ -302,6 +304,8 @@ cd Android
 ```
 
 产物为 `app/build/outputs/apk/release/app-release-unsigned.apk`，安装前需自行签名（`*.jks`、`*.keystore`、`*.apk` 均已在 `.gitignore` 中排除，密钥不入库）。
+
+**版本号**：取自 `Android/VERSION`（PEP440 语义轨），`versionName` 为文件原文，`versionCode` 由 `X.Y.Z` 与后缀自动推导；发布前用 `sh/bump_version.sh android patch` 递增，无需手改 `build.gradle.kts`（见「版本规则」）。
 
 **安装提示**：自签名 APK 需在系统设置中允许「未知来源」安装；覆盖升级必须使用同一签名密钥，否则提示签名冲突——若旧版本被安装到访客空间或应用分身，需在各用户空间分别卸载后再安装（例如 `adb shell pm uninstall --user 10 com.catdock.app`）。
 
@@ -930,7 +934,56 @@ A: 可以，容器内 `/home/downloader/N_m3u8DL-RE` 为 Linux amd64 版本。
 - [FFmpeg](https://ffmpeg.org/) - 🎬 视频处理工具
 - [猫抓插件](https://cat-catch.94cat.com/) - 🔌 浏览器资源嗅探插件
 
+## 🏷️ 版本规则
+
+两条轨独立演进，均遵循 **PEP440**；日期段与序号段不补零（PEP440 会剥离前导零，统一写规范形式），Git 标签与版本号同串并加 `v` 前缀（如 `v26.12.1`）。版本号只由 `sh/bump_version.sh` 维护，不手写。
+
+**网页（日期轨）**：唯一来源 `web/VERSION`，格式 `YY.MM.DD[{a|b|rc}N][.postN]`
+
+| 写法 | 含义 | 排序 |
+| --- | --- | --- |
+| `26.12.1a0` | 当日 alpha，序号从 0 递增（a0 / a1 …） | 最低 |
+| `26.12.1b0` / `26.12.1rc0` | 当日 beta / 候选版 | 依次升高 |
+| `26.12.1` | 当日正式版（无后缀） | 高于 rc |
+| `26.12.1.post0` | 当日正式版之后的小修补 | 高于正式版 |
+
+- banner、管理端顶栏、「服务信息」卡片、`GET /{prefix}/config` 均展示该值；登录页不显示版本号
+- 同日阶段顺序固定为 a → b → rc → 正式 → post，不允许回退，每次改动必须严格大于当前值
+
+**Android（语义轨）**：唯一来源 `Android/VERSION`，格式 `X.Y.Z[{a|b|rc}N][.postN]`
+
+- `versionName` 直接取文件原文；`versionCode` 由 `(X*10000 + Y*100 + Z) * 1000 + 阶段*100 + 序号` 自动推导（a → 100+N、b → 200+N、rc → 300+N、正式 → 400、post → 500+N），随版本单调递增
+- 约束 `X ≤ 209`、`Y` / `Z` / `N ≤ 99`；格式不合规时 Gradle 直接构建失败，避免版本号漂移
+- 登录页展示 `Android v<版本号>`；个人页展示服务端 `/config` 返回的网页版本号，两者语义区分
+
+**常用命令**（只写对应 VERSION 文件，不改 README、不建标签）：
+
+```bash
+sh/bump_version.sh --check                 # 校验两条轨的版本号格式
+sh/bump_version.sh web                     # 当天正式版；当日已有正式版时提示改用 --post
+sh/bump_version.sh web --pre a             # 26.12.1a0 → a1 → a2
+sh/bump_version.sh web --post              # 26.12.1 → 26.12.1.post0
+sh/bump_version.sh android patch           # 1.2.5 → 1.2.6
+sh/bump_version.sh android minor --pre rc  # 1.2.6 → 1.3.0rc0
+sh/bump_version.sh android --post          # 1.2.6 → 1.2.6.post0
+```
+
+加 `--dry-run` 只预览不落盘；`--help` 查看完整用法。
+
 ## 📋 更新日志
+
+### Android 1.2.6
+
+**变更**
+
+- 🏷️ 版本号改由 `Android/VERSION` 派生（PEP440）：`versionName` 取文件原文、`versionCode` 自动推导，`build.gradle.kts` 不再手写版本
+- 版本号 1.2.5 → 1.2.6（versionCode 15 → 10206400）
+
+### 网页 26.12.1
+
+**变更**
+
+- 🏷️ 版本号规则改为 PEP440 双轨：网页 `YY.MM.DD[{a|b|rc}N][.postN]`（`web/VERSION`），Android `X.Y.Z[{a|b|rc}N][.postN]`（`Android/VERSION`，`versionName` / `versionCode` 由该文件派生）；新增 `sh/bump_version.sh` 统一维护，`build.gradle.kts` 不再手写版本
 
 ### 网页 26.11.7
 
