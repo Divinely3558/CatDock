@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,9 +59,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,7 +96,6 @@ import com.catdock.app.ui.components.catNumeric
 import com.catdock.app.ui.rememberScreenModel
 import com.catdock.app.ui.theme.LocalPalette
 import com.catdock.app.ui.theme.LocalSpec
-import com.catdock.app.ui.theme.catControlShape
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -178,6 +181,10 @@ fun PlayerScreen(
     var durMs by remember { mutableStateOf(0L) }
     var controlsVisible by remember { mutableStateOf(true) }
     var controlsNonce by remember { mutableStateOf(0) }
+    // 控件锁定：只保留长按 3x 与解锁入口，其他播放手势和按钮均禁用
+    var controlsLocked by remember { mutableStateOf(false) }
+    var lockIconVisible by remember { mutableStateOf(false) }
+    var lockIconNonce by remember { mutableStateOf(0) }
     // 倍速 / 长按快进 / 手势 HUD：speed 为用户选择值，boosting 为长按临时 3x 状态
     var playbackSpeed by remember { mutableStateOf(1.0f) }
     var speedMenuVisible by remember { mutableStateOf(false) }
@@ -191,8 +198,8 @@ fun PlayerScreen(
     val pipSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
     // 手势协程不随重组重建，用 updatedState 读取最新值，避免闭包拿到旧状态
     val playingNow by rememberUpdatedState(playing)
-    val speedNow by rememberUpdatedState(playbackSpeed)
     val menuNow by rememberUpdatedState(speedMenuVisible)
+    val lockedNow by rememberUpdatedState(controlsLocked)
 
     fun showHud(text: String, side: Int = 0) {
         hud = text
@@ -317,6 +324,14 @@ fun PlayerScreen(
         }
     }
 
+    // 锁定后只显示 3s 解锁图标；单击画面可重新唤起并重置计时
+    LaunchedEffect(controlsLocked, lockIconVisible, lockIconNonce) {
+        if (controlsLocked && lockIconVisible) {
+            delay(3000)
+            lockIconVisible = false
+        }
+    }
+
     LaunchedEffect(task) {
         val t = task ?: return@LaunchedEffect
         if (prepared) return@LaunchedEffect
@@ -405,7 +420,8 @@ fun PlayerScreen(
         }
 
         // 整屏手势热区：点按显隐控制层，长按 3x 快进，
-        // 左半屏上下滑调亮度、右半屏上下滑调音量（上滑增大）
+        // 左半屏上下滑调亮度、右半屏上下滑调音量（上滑增大）；
+        // 控件锁定后仅保留长按 3x，轻点只唤起解锁图标
         Box(
             Modifier
                 .fillMaxSize()
@@ -421,6 +437,7 @@ fun PlayerScreen(
                             var lastY = down.position.y
                             var boostingHere = false
                             var sliding = false
+                            var lockedSlide = false
                             var slideValue = 0f
                             var horizontal = false
                             var seekStartMs = 0L
@@ -429,7 +446,7 @@ fun PlayerScreen(
                             // 按住 350ms 未滑动 → 临时 3x；一旦滑动或抬手立即取消计时
                             val boostTimer = gestureScope.launch {
                                 delay(350)
-                                if (!sliding && !horizontal && playingNow) {
+                                if (!sliding && !horizontal && !lockedSlide && playingNow) {
                                     boostingHere = true
                                     boosting = true
                                 }
@@ -443,18 +460,22 @@ fun PlayerScreen(
                                     lastY = change.position.y
                                     val dxTotal = change.position.x - down.position.x
                                     val dyTotal = change.position.y - down.position.y
-                                    if (!boostingHere && !sliding && !horizontal) {
+                                    if (!boostingHere && !sliding && !horizontal && !lockedSlide) {
                                         if (dxTotal * dxTotal + dyTotal * dyTotal >
                                             viewConfiguration.touchSlop * viewConfiguration.touchSlop
                                         ) {
                                             boostTimer.cancel()
-                                            // 横向为主的滑动 → 进度粗定位；纵向 → 亮度 / 音量
-                                            if (abs(dxTotal) > abs(dyTotal) && durMs > 0) {
+                                            if (lockedNow) {
+                                                // 锁定后的滑动只取消长按计时，不触发进度 / 亮度 / 音量
+                                                lockedSlide = true
+                                            } else if (abs(dxTotal) > abs(dyTotal) && durMs > 0) {
+                                                // 横向为主的滑动 → 进度粗定位
                                                 horizontal = true
                                                 seekStartMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                                                 seekSpanMs = playerSeekSpanMs(durMs)
                                                 seekTargetMs = seekStartMs
                                             } else {
+                                                // 纵向 → 亮度 / 音量
                                                 sliding = true
                                                 slideValue = if (isLeft) {
                                                     activity?.window?.attributes?.screenBrightness
@@ -468,7 +489,9 @@ fun PlayerScreen(
                                             }
                                         }
                                     }
-                                    if (horizontal) {
+                                    if (lockedNow) {
+                                        if (lockedSlide || boostingHere) change.consume()
+                                    } else if (horizontal) {
                                         // 全屏宽度约覆盖 seekSpanMs，拖动期间只预览目标时间，松手才跳转
                                         val deltaMs = (dxTotal / size.width) * seekSpanMs
                                         seekTargetMs = (seekStartMs + deltaMs.toLong()).coerceIn(0L, durMs)
@@ -506,33 +529,47 @@ fun PlayerScreen(
                                 boostTimer.cancel()
                                 if (boostingHere) boosting = false
                             }
-                            if (boostingHere) {
-                                showHud("已恢复 ${formatSpeed(speedNow)}")
-                            } else if (horizontal) {
-                                exoPlayer.seekTo(seekTargetMs)
-                                posMs = seekTargetMs
-                                showHud("已跳转 ${formatPlayerTime(seekTargetMs)}")
-                                controlsNonce++
-                            } else if (!sliding) {
-                                val now = SystemClock.uptimeMillis()
-                                if (lastTapTime != 0L &&
-                                    now - lastTapTime <= viewConfiguration.doubleTapTimeoutMillis
-                                ) {
-                                    // 双击：暂停 / 继续播放，并撤销待执行的单击
+                            when {
+                                // finally 已恢复原倍速；松手不再显示“已恢复…”提示
+                                boostingHere -> Unit
+                                lockedNow -> {
+                                    // 锁定后的轻点只唤起解锁图标，双击也不会暂停播放
                                     singleTapJob?.cancel()
                                     singleTapJob = null
                                     lastTapTime = 0L
-                                    if (playingNow) exoPlayer.pause() else exoPlayer.play()
-                                } else {
-                                    lastTapTime = now
-                                    singleTapJob = gestureScope.launch {
-                                        delay(viewConfiguration.doubleTapTimeoutMillis.toLong())
-                                        if (menuNow) {
-                                            speedMenuVisible = false
-                                        } else {
-                                            controlsVisible = !controlsVisible
+                                    if (!lockedSlide) {
+                                        lockIconVisible = true
+                                        lockIconNonce++
+                                    }
+                                }
+                                horizontal -> {
+                                    exoPlayer.seekTo(seekTargetMs)
+                                    posMs = seekTargetMs
+                                    showHud("已跳转 ${formatPlayerTime(seekTargetMs)}")
+                                    controlsNonce++
+                                }
+                                !sliding && !lockedSlide -> {
+                                    val now = SystemClock.uptimeMillis()
+                                    if (lastTapTime != 0L &&
+                                        now - lastTapTime <= viewConfiguration.doubleTapTimeoutMillis
+                                    ) {
+                                        // 双击：暂停 / 继续播放，并撤销待执行的单击
+                                        singleTapJob?.cancel()
+                                        singleTapJob = null
+                                        lastTapTime = 0L
+                                        if (playingNow) exoPlayer.pause() else exoPlayer.play()
+                                    } else {
+                                        lastTapTime = now
+                                        singleTapJob = gestureScope.launch {
+                                            delay(viewConfiguration.doubleTapTimeoutMillis.toLong())
+                                            if (lockedNow) return@launch
+                                            if (menuNow) {
+                                                speedMenuVisible = false
+                                            } else {
+                                                controlsVisible = !controlsVisible
+                                            }
+                                            controlsNonce++
                                         }
-                                        controlsNonce++
                                     }
                                 }
                             }
@@ -549,7 +586,7 @@ fun PlayerScreen(
             )
         }
 
-        if (controlsVisible && !inPip) {
+        if (controlsVisible && !controlsLocked && !inPip) {
             // 顶栏：无底板，黑色渐变遮罩 + 悬浮图标，尽量少压画面
             Column(
                 Modifier
@@ -610,7 +647,6 @@ fun PlayerScreen(
                         .align(Alignment.BottomEnd)
                         .navigationBarsPadding()
                         .padding(end = spec.screenPadding.dp, bottom = 92.dp)
-                        .background(Color.Black.copy(alpha = 0.72f), catControlShape())
                         .padding(vertical = 6.dp, horizontal = 4.dp),
                 ) {
                     PLAYBACK_SPEEDS.forEach { option ->
@@ -631,6 +667,7 @@ fun PlayerScreen(
                                 if (selected) "✓" else "",
                                 color = Color.White,
                                 fontSize = 13.sp,
+                                style = playerFloatingTextStyle,
                                 modifier = Modifier.width(20.dp),
                             )
                             Text(
@@ -638,6 +675,7 @@ fun PlayerScreen(
                                 fontSize = 14.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
+                                style = playerFloatingTextStyle,
                             )
                         }
                     }
@@ -721,6 +759,16 @@ fun PlayerScreen(
                             color = Color.White,
                         )
                     }
+                    if (fullscreen) {
+                        LockControlButton("锁定") {
+                            controlsLocked = true
+                            controlsVisible = false
+                            speedMenuVisible = false
+                            hud = null
+                            lockIconVisible = true
+                            lockIconNonce++
+                        }
+                    }
                     ControlIcon(
                         if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
                         if (fullscreen) "退出全屏" else "全屏",
@@ -733,22 +781,43 @@ fun PlayerScreen(
             }
         }
 
-        // 长按 3x：右上角小徽标，不占画面中心
+        // 控件锁定后仅保留无背景解锁入口；单击画面可重新唤起
+        if (controlsLocked && lockIconVisible && !inPip) {
+            LockControlButton(
+                "解锁",
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = spec.screenPadding.dp, bottom = 20.dp),
+            ) {
+                controlsLocked = false
+                lockIconVisible = false
+                controlsVisible = true
+                controlsNonce++
+            }
+        }
+
+        // 长按 3x：右上角无底板文字，不占画面中心
         if (boosting && !inPip) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
                     .padding(top = 64.dp, end = spec.screenPadding.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
-                Text("3x", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "3x",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    style = playerFloatingTextStyle,
+                )
             }
         }
 
-        // 操作反馈：顶部居中；亮度贴左边缘、音量贴右边缘
-        hud?.takeIf { !inPip }?.let { text ->
+        // 操作反馈：无底板文字；顶部居中，亮度贴左边缘、音量贴右边缘
+        hud?.takeIf { !inPip && !controlsLocked }?.let { text ->
             val hudAlign = when (hudSide) {
                 1 -> Alignment.CenterStart
                 2 -> Alignment.CenterEnd
@@ -764,7 +833,6 @@ fun PlayerScreen(
                             else -> Modifier.statusBarsPadding().padding(top = 68.dp)
                         },
                     )
-                    .background(Color.Black.copy(alpha = 0.62f), catControlShape())
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -773,13 +841,29 @@ fun PlayerScreen(
                         if (hudSide == 1) "亮度" else "音量",
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = 10.sp,
+                        style = playerFloatingTextStyle,
                     )
                 }
-                Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    text,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    style = playerFloatingTextStyle,
+                )
             }
         }
     }
 }
+
+/** 悬浮文字只保留轻微阴影，不使用遮挡画面的背景底板 */
+private val playerFloatingTextStyle = TextStyle(
+    shadow = Shadow(
+        color = Color.Black.copy(alpha = 0.85f),
+        offset = Offset(0f, 1f),
+        blurRadius = 4f,
+    ),
+)
 
 /** 播放倍速档位 */
 private val PLAYBACK_SPEEDS = listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
@@ -816,6 +900,34 @@ private fun PipGlyph() {
             size = Size(smallW, smallH),
             cornerRadius = CornerRadius(1.2.dp.toPx()),
             style = Stroke(stroke),
+        )
+    }
+}
+
+/** 无底板锁定 / 解锁按钮：44dp 热区，图标用轻微错位阴影保证亮画面可读 */
+@Composable
+private fun LockControlButton(
+    desc: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .size(44.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.Lock,
+            contentDescription = null,
+            tint = Color.Black.copy(alpha = 0.75f),
+            modifier = Modifier.size(22.dp).offset(y = 1.dp),
+        )
+        Icon(
+            Icons.Filled.Lock,
+            contentDescription = desc,
+            tint = Color.White,
+            modifier = Modifier.size(20.dp),
         )
     }
 }
