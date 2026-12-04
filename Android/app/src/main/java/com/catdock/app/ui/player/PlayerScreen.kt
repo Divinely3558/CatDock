@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -65,6 +64,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -802,16 +803,24 @@ fun PlayerScreen(
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    // 画面比例：替换原音频入口
-                    FunctionEntry(
-                        "画面比例",
-                        onClick = {
-                            aspectMenuVisible = !aspectMenuVisible
-                            speedMenuVisible = false
-                            controlsNonce++
-                        },
+                    // 画面比例：与倍速一致，直接显示当前档位文字
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clickable {
+                                aspectMenuVisible = !aspectMenuVisible
+                                speedMenuVisible = false
+                                controlsNonce++
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        AspectGlyph()
+                        Text(
+                            aspectMode.label,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            style = playerFloatingTextStyle,
+                        )
                     }
                     // 倍速入口：点按展开竖排档位
                     Box(
@@ -870,18 +879,22 @@ fun PlayerScreen(
             }
         }
 
-        // 控件锁定后仅保留无背景解锁入口；单击画面可重新唤起
+        // 控件锁定后仅保留无背景解锁入口（开口锁图标）；单击画面可重新唤起
         if (controlsLocked && lockIconVisible && !inPip) {
-            LockControlButton(
-                "解锁",
+            Box(
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 12.dp),
+                    .padding(end = 12.dp)
+                    .size(44.dp)
+                    .clickable {
+                        controlsLocked = false
+                        lockIconVisible = false
+                        controlsVisible = true
+                        controlsNonce++
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                controlsLocked = false
-                lockIconVisible = false
-                controlsVisible = true
-                controlsNonce++
+                UnlockGlyph(contentDescription = "解锁")
             }
         }
 
@@ -1008,78 +1021,39 @@ private fun PipGlyph() {
     }
 }
 
-/** 画面比例图标：外框 + 内部比例示意，避免引入 material-icons-extended */
+/** 解锁图标：开口锁形，与锁定状态的闭锁区分；带轻微阴影保证亮画面可读 */
 @Composable
-private fun AspectGlyph() {
-    Canvas(Modifier.size(18.dp)) {
-        val stroke = 1.4.dp.toPx()
-        drawRoundRect(
-            color = Color.White,
-            topLeft = Offset(stroke / 2f, stroke / 2f),
-            size = Size(size.width - stroke, size.height - stroke),
-            cornerRadius = CornerRadius(2.5.dp.toPx()),
-            style = Stroke(stroke),
-        )
-        val inset = size.width * 0.26f
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.85f),
-            topLeft = Offset(inset, inset),
-            size = Size(size.width - inset * 2f, size.height - inset * 2f),
-            cornerRadius = CornerRadius(1.dp.toPx()),
-        )
-    }
-}
-
-/** 底栏功能簇单元：图标在上、文字在下，44dp 热区 */
-@Composable
-private fun FunctionEntry(
-    label: String,
-    onClick: () -> Unit,
-    glyph: @Composable () -> Unit,
-) {
-    Column(
+private fun UnlockGlyph(contentDescription: String? = null) {
+    Canvas(
         Modifier
-            .height(44.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .size(20.dp)
+            .semantics { this.contentDescription = contentDescription ?: "" },
     ) {
-        glyph()
-        Text(
-            label,
-            fontSize = 10.sp,
-            color = Color.White,
-            style = playerFloatingTextStyle,
-        )
-    }
-}
+        val stroke = 1.6.dp.toPx()
 
-/** 无底板锁定 / 解锁按钮：44dp 热区，图标用轻微错位阴影保证亮画面可读 */
-@Composable
-private fun LockControlButton(
-    desc: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier
-            .size(44.dp)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            Icons.Filled.Lock,
-            contentDescription = null,
-            tint = Color.Black.copy(alpha = 0.75f),
-            modifier = Modifier.size(22.dp).offset(y = 1.dp),
-        )
-        Icon(
-            Icons.Filled.Lock,
-            contentDescription = desc,
-            tint = Color.White,
-            modifier = Modifier.size(20.dp),
-        )
+        fun drawLock(color: Color, dy: Float) {
+            // 锁体
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(3.dp.toPx(), 9.dp.toPx() + dy),
+                size = Size(14.dp.toPx(), 8.dp.toPx()),
+                cornerRadius = CornerRadius(2.dp.toPx()),
+                style = Stroke(stroke),
+            )
+            // 锁梁：从左侧绕过顶部，右侧留缺口表示已解锁
+            drawArc(
+                color = color,
+                startAngle = 180f,
+                sweepAngle = 150f,
+                useCenter = false,
+                topLeft = Offset(5.5.dp.toPx(), 2.5.dp.toPx() + dy),
+                size = Size(9.dp.toPx(), 9.dp.toPx()),
+                style = Stroke(stroke),
+            )
+        }
+
+        drawLock(Color.Black.copy(alpha = 0.75f), 1.dp.toPx())
+        drawLock(Color.White, 0f)
     }
 }
 
