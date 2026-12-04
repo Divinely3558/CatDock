@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,8 +64,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,6 +89,7 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.catdock.app.PipState
+import com.catdock.app.R
 import com.catdock.app.data.AppRepository
 import com.catdock.app.data.AuthExpiredException
 import com.catdock.app.data.Session
@@ -870,12 +870,7 @@ fun PlayerScreen(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.Filled.Lock,
-                    contentDescription = "锁定",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
+                LockIcon(open = false, contentDescription = "锁定")
             }
         }
 
@@ -894,7 +889,7 @@ fun PlayerScreen(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                UnlockGlyph(contentDescription = "解锁")
+                LockIcon(open = true, contentDescription = "解锁")
             }
         }
 
@@ -1021,39 +1016,23 @@ private fun PipGlyph() {
     }
 }
 
-/** 解锁图标：开口锁形，与锁定状态的闭锁区分；带轻微阴影保证亮画面可读 */
+/** 锁定 / 解锁图标：使用设计稿矢量图标，带轻微阴影保证亮画面可读 */
 @Composable
-private fun UnlockGlyph(contentDescription: String? = null) {
-    Canvas(
-        Modifier
-            .size(20.dp)
-            .semantics { this.contentDescription = contentDescription ?: "" },
-    ) {
-        val stroke = 1.6.dp.toPx()
-
-        fun drawLock(color: Color, dy: Float) {
-            // 锁体
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(3.dp.toPx(), 9.dp.toPx() + dy),
-                size = Size(14.dp.toPx(), 8.dp.toPx()),
-                cornerRadius = CornerRadius(2.dp.toPx()),
-                style = Stroke(stroke),
-            )
-            // 锁梁：从左侧绕过顶部，右侧留缺口表示已解锁
-            drawArc(
-                color = color,
-                startAngle = 180f,
-                sweepAngle = 150f,
-                useCenter = false,
-                topLeft = Offset(5.5.dp.toPx(), 2.5.dp.toPx() + dy),
-                size = Size(9.dp.toPx(), 9.dp.toPx()),
-                style = Stroke(stroke),
-            )
-        }
-
-        drawLock(Color.Black.copy(alpha = 0.75f), 1.dp.toPx())
-        drawLock(Color.White, 0f)
+private fun LockIcon(open: Boolean, contentDescription: String?) {
+    val painter = painterResource(if (open) R.drawable.ic_lock_open else R.drawable.ic_lock_closed)
+    Box(Modifier.size(20.dp)) {
+        Icon(
+            painter,
+            contentDescription = null,
+            tint = Color.Black.copy(alpha = 0.7f),
+            modifier = Modifier.fillMaxSize().offset(y = 1.dp),
+        )
+        Icon(
+            painter,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 
