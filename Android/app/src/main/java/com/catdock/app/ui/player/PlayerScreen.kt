@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -188,6 +190,9 @@ fun PlayerScreen(
     // 倍速 / 长按快进 / 手势 HUD：speed 为用户选择值，boosting 为长按临时 3x 状态
     var playbackSpeed by remember { mutableStateOf(1.0f) }
     var speedMenuVisible by remember { mutableStateOf(false) }
+    // 画面比例：默认适应（不裁剪），仅在本次播放页内记忆
+    var aspectMode by remember { mutableStateOf(AspectMode.FIT) }
+    var aspectMenuVisible by remember { mutableStateOf(false) }
     var boosting by remember { mutableStateOf(false) }
     var hud by remember { mutableStateOf<String?>(null) }
     var hudNonce by remember { mutableStateOf(0) }
@@ -199,6 +204,7 @@ fun PlayerScreen(
     // 手势协程不随重组重建，用 updatedState 读取最新值，避免闭包拿到旧状态
     val playingNow by rememberUpdatedState(playing)
     val menuNow by rememberUpdatedState(speedMenuVisible)
+    val aspectMenuNow by rememberUpdatedState(aspectMenuVisible)
     val lockedNow by rememberUpdatedState(controlsLocked)
 
     fun showHud(text: String, side: Int = 0) {
@@ -242,6 +248,7 @@ fun PlayerScreen(
         if (inPip) {
             controlsVisible = false
             speedMenuVisible = false
+            aspectMenuVisible = false
             hud = null
             exoPlayer.play()
         }
@@ -321,6 +328,7 @@ fun PlayerScreen(
             delay(3000)
             controlsVisible = false
             speedMenuVisible = false
+            aspectMenuVisible = false
         }
     }
 
@@ -402,21 +410,30 @@ fun PlayerScreen(
                     .padding(24.dp),
             )
         } else {
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        player = exoPlayer
-                        // 控制层全部自绘（玻璃条），关掉 ExoPlayer 原生控制器
-                        useController = false
-                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    }
-                },
-                update = { view ->
-                    // 始终适应画面：全屏也不放大裁剪，保证上下边缘完整可见
-                    view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
+            // 画面比例：适应 / 填充直接交给 PlayerView，固定比例由外层容器约束宽高比
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            player = exoPlayer
+                            // 控制层全部自绘（玻璃条），关掉 ExoPlayer 原生控制器
+                            useController = false
+                            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        }
+                    },
+                    update = { view ->
+                        // 适应保完整；填充与固定比例都用裁剪填满，避免额外黑边
+                        view.resizeMode = if (aspectMode == AspectMode.FIT) {
+                            AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        } else {
+                            AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        }
+                    },
+                    modifier = aspectMode.ratio?.let { ratio ->
+                        Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = true)
+                    } ?: Modifier.fillMaxSize(),
+                )
+            }
         }
 
         // 整屏手势热区：点按显隐控制层，长按 3x 快进，
@@ -563,8 +580,10 @@ fun PlayerScreen(
                                         singleTapJob = gestureScope.launch {
                                             delay(viewConfiguration.doubleTapTimeoutMillis.toLong())
                                             if (lockedNow) return@launch
-                                            if (menuNow) {
+                                            if (menuNow || aspectMenuNow) {
+                                                // 任一面板展开时，点击画面只收起面板
                                                 speedMenuVisible = false
+                                                aspectMenuVisible = false
                                             } else {
                                                 controlsVisible = !controlsVisible
                                             }
@@ -646,7 +665,7 @@ fun PlayerScreen(
                     Modifier
                         .align(Alignment.BottomEnd)
                         .navigationBarsPadding()
-                        .padding(end = spec.screenPadding.dp, bottom = 92.dp)
+                        .padding(end = spec.screenPadding.dp, bottom = 126.dp)
                         .padding(vertical = 6.dp, horizontal = 4.dp),
                 ) {
                     PLAYBACK_SPEEDS.forEach { option ->
@@ -682,7 +701,49 @@ fun PlayerScreen(
                 }
             }
 
-            // 底栏：无底板，黑色渐变 + 44dp 播放键 + 细进度条 + 时间
+            // 画面比例选项：与倍速同款竖排上弹列表
+            if (aspectMenuVisible) {
+                Column(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = spec.screenPadding.dp, bottom = 126.dp)
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                ) {
+                    ASPECT_OPTIONS.forEach { option ->
+                        val selected = aspectMode == option
+                        Row(
+                            Modifier
+                                .width(120.dp)
+                                .clickable {
+                                    aspectMode = option
+                                    aspectMenuVisible = false
+                                    controlsNonce++
+                                    showHud("画面比例 · ${option.label}")
+                                }
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                if (selected) "✓" else "",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                style = playerFloatingTextStyle,
+                                modifier = Modifier.width(20.dp),
+                            )
+                            Text(
+                                option.label,
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
+                                style = playerFloatingTextStyle,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 底栏：无底板，黑色渐变 + 时间行 + 细进度条 + 播放键 / 功能簇
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -696,15 +757,37 @@ fun PlayerScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = spec.screenPadding.dp, vertical = 8.dp),
             ) {
+                // 时间行：进度条上方左对齐
+                Row(Modifier.fillMaxWidth()) {
+                    Text(
+                        formatPlayerTime(posMs),
+                        style = catNumeric(11, Color.White.copy(alpha = 0.82f)),
+                    )
+                    Text(
+                        " / ${formatPlayerTime(durMs)}",
+                        style = catNumeric(11, Color.White.copy(alpha = 0.55f)),
+                    )
+                }
+                PlayerSeekBar(
+                    fraction = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f,
+                    onSeek = { f ->
+                        if (durMs > 0) {
+                            val target = (f * durMs).toLong()
+                            exoPlayer.seekTo(target)
+                            posMs = target
+                        }
+                        controlsNonce++
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    // 播放 / 暂停：无底板图标
                     Box(
                         Modifier
                             .size(44.dp)
-                            .background(Brush.linearGradient(p.primaryGradient), CircleShape)
                             .clickable {
                                 if (playing) exoPlayer.pause() else exoPlayer.play()
                                 controlsNonce++
@@ -715,32 +798,20 @@ fun PlayerScreen(
                             if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             contentDescription = if (playing) "暂停" else "播放",
                             tint = Color.White,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(26.dp),
                         )
                     }
-                    Column(Modifier.weight(1f)) {
-                        PlayerSeekBar(
-                            fraction = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f,
-                            onSeek = { f ->
-                                if (durMs > 0) {
-                                    val target = (f * durMs).toLong()
-                                    exoPlayer.seekTo(target)
-                                    posMs = target
-                                }
-                                controlsNonce++
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(Modifier.fillMaxWidth()) {
-                            Text(
-                                formatPlayerTime(posMs),
-                                style = catNumeric(11, Color.White.copy(alpha = 0.82f)),
-                            )
-                            Text(
-                                " / ${formatPlayerTime(durMs)}",
-                                style = catNumeric(11, Color.White.copy(alpha = 0.55f)),
-                            )
-                        }
+                    Spacer(Modifier.weight(1f))
+                    // 画面比例：替换原音频入口
+                    FunctionEntry(
+                        "画面比例",
+                        onClick = {
+                            aspectMenuVisible = !aspectMenuVisible
+                            speedMenuVisible = false
+                            controlsNonce++
+                        },
+                    ) {
+                        AspectGlyph()
                     }
                     // 倍速入口：点按展开竖排档位
                     Box(
@@ -748,6 +819,7 @@ fun PlayerScreen(
                             .size(44.dp)
                             .clickable {
                                 speedMenuVisible = !speedMenuVisible
+                                aspectMenuVisible = false
                                 controlsNonce++
                             },
                         contentAlignment = Alignment.Center,
@@ -757,17 +829,8 @@ fun PlayerScreen(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
+                            style = playerFloatingTextStyle,
                         )
-                    }
-                    if (fullscreen) {
-                        LockControlButton("锁定") {
-                            controlsLocked = true
-                            controlsVisible = false
-                            speedMenuVisible = false
-                            hud = null
-                            lockIconVisible = true
-                            lockIconNonce++
-                        }
                     }
                     ControlIcon(
                         if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
@@ -779,6 +842,32 @@ fun PlayerScreen(
                     }
                 }
             }
+
+            // 右侧中部锁定入口：圆形半透明底，仅控制层可见时显示
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 12.dp)
+                    .size(44.dp)
+                    .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                    .clickable {
+                        controlsLocked = true
+                        controlsVisible = false
+                        speedMenuVisible = false
+                        aspectMenuVisible = false
+                        hud = null
+                        lockIconVisible = true
+                        lockIconNonce++
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Lock,
+                    contentDescription = "锁定",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
 
         // 控件锁定后仅保留无背景解锁入口；单击画面可重新唤起
@@ -786,9 +875,8 @@ fun PlayerScreen(
             LockControlButton(
                 "解锁",
                 Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = spec.screenPadding.dp, bottom = 20.dp),
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 12.dp),
             ) {
                 controlsLocked = false
                 lockIconVisible = false
@@ -797,19 +885,18 @@ fun PlayerScreen(
             }
         }
 
-        // 长按 3x：右上角无底板文字，不占画面中心
+        // 长按 3x：左侧中部无底板文字
         if (boosting && !inPip) {
             Box(
                 Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 64.dp, end = spec.screenPadding.dp)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .align(Alignment.CenterStart)
+                    .padding(start = 16.dp)
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
             ) {
                 Text(
                     "3x",
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     style = playerFloatingTextStyle,
                 )
@@ -868,6 +955,23 @@ private val playerFloatingTextStyle = TextStyle(
 /** 播放倍速档位 */
 private val PLAYBACK_SPEEDS = listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
+/** 画面比例档位：适应不裁剪，填充铺满裁剪，其余按固定宽高比缩放 */
+private enum class AspectMode(val label: String, val ratio: Float?) {
+    FIT("适应", null),
+    FILL("填充", null),
+    RATIO_4_3("4:3", 4f / 3f),
+    RATIO_16_9("16:9", 16f / 9f),
+    RATIO_21_9("21:9", 21f / 9f),
+}
+
+private val ASPECT_OPTIONS = listOf(
+    AspectMode.FIT,
+    AspectMode.FILL,
+    AspectMode.RATIO_4_3,
+    AspectMode.RATIO_16_9,
+    AspectMode.RATIO_21_9,
+)
+
 /** 横向滑动的粗定位跨度：约整段时长的 1/4，限制在 60 秒 ~ 10 分钟 */
 private fun playerSeekSpanMs(durationMs: Long): Long =
     (durationMs / 4).coerceIn(60_000L, 600_000L)
@@ -900,6 +1004,53 @@ private fun PipGlyph() {
             size = Size(smallW, smallH),
             cornerRadius = CornerRadius(1.2.dp.toPx()),
             style = Stroke(stroke),
+        )
+    }
+}
+
+/** 画面比例图标：外框 + 内部比例示意，避免引入 material-icons-extended */
+@Composable
+private fun AspectGlyph() {
+    Canvas(Modifier.size(18.dp)) {
+        val stroke = 1.4.dp.toPx()
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(stroke / 2f, stroke / 2f),
+            size = Size(size.width - stroke, size.height - stroke),
+            cornerRadius = CornerRadius(2.5.dp.toPx()),
+            style = Stroke(stroke),
+        )
+        val inset = size.width * 0.26f
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.85f),
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - inset * 2f, size.height - inset * 2f),
+            cornerRadius = CornerRadius(1.dp.toPx()),
+        )
+    }
+}
+
+/** 底栏功能簇单元：图标在上、文字在下，44dp 热区 */
+@Composable
+private fun FunctionEntry(
+    label: String,
+    onClick: () -> Unit,
+    glyph: @Composable () -> Unit,
+) {
+    Column(
+        Modifier
+            .height(44.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        glyph()
+        Text(
+            label,
+            fontSize = 10.sp,
+            color = Color.White,
+            style = playerFloatingTextStyle,
         )
     }
 }
