@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "catdock"
 include(":app")
+include(":idmbridge")
