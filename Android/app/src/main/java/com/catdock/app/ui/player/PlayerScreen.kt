@@ -278,7 +278,8 @@ fun PlayerScreen(
     DisposableEffect(exoPlayer) {
         exoPlayer.addListener(object : Player.Listener {
             override fun onPlayerError(err: PlaybackException) {
-                playerError = "播放失败：${err.errorCodeName}"
+                // 任务已完成时文件多半已被移走/删除，给中文提示，不暴露错误码
+                playerError = friendlyPlaybackError(err, vm.task.value?.status == "done")
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -1122,3 +1123,32 @@ private fun formatPlayerTime(ms: Long): String {
     val s = totalSec % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
 }
+
+/** 把 ExoPlayer 的错误码翻译成中文提示，不向用户暴露英文错误码 */
+private fun friendlyPlaybackError(err: PlaybackException, completed: Boolean): String =
+    when (err.errorCode) {
+        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        -> if (completed) {
+            "文件已下载完成，可能已被移动或删除，请到下载目录观看"
+        } else {
+            "视频源不可用，可能已失效或被删除"
+        }
+
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+        -> "网络连接失败，请检查网络后重试"
+
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+        -> "视频格式不支持或文件已损坏"
+
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        -> "当前设备无法解码该视频"
+
+        else -> "播放失败，请稍后重试"
+    }

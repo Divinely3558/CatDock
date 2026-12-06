@@ -1,6 +1,5 @@
 package com.catdock.app.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -12,12 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.catdock.app.data.AppRepository
-import com.catdock.app.data.PendingDownload
 import com.catdock.app.data.Session
 import com.catdock.app.data.SessionStore
 import com.catdock.app.ui.components.BentoBackdrop
@@ -25,7 +22,6 @@ import com.catdock.app.ui.login.AccountPickerScreen
 import com.catdock.app.ui.login.LoginScreen
 import com.catdock.app.ui.main.MainScreen
 import com.catdock.app.ui.player.PlayerScreen
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -67,30 +63,6 @@ fun AppNav(session: Session, repository: AppRepository, sessionStore: SessionSto
         val target = if (remain.isEmpty()) "login" else "accounts"
         if (nav.currentBackStackEntry?.destination?.route == target) return
         nav.navigate(target) { popUpTo(0) { inclusive = true } }
-    }
-
-    // 外部投递的下载链接（catdock://）：登录态就绪后逐条提交，未登录先挂起
-    val context = LocalContext.current
-    LaunchedEffect(session.isLoggedIn) {
-        if (!session.isLoggedIn) return@LaunchedEffect
-        PendingDownload.req.collect { req ->
-            if (req == null) return@collect
-            PendingDownload.req.value = null
-            val message = try {
-                val resp = repository.download(req)
-                when {
-                    resp.blocked == true -> "链接被拦截" + (resp.keyword?.let { "：$it" } ?: "")
-                    resp.duplicate == true -> "任务已存在"
-                    else -> "已加入下载队列"
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                "投递失败：" + (e.message ?: "未知错误")
-            }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-            if (nav.currentBackStackEntry?.destination?.route in setOf("accounts", "login")) enterMain()
-        }
     }
 
     // 回调可能在切号后才到达（旧账号在途请求返回 403）：只有当前激活账号仍是

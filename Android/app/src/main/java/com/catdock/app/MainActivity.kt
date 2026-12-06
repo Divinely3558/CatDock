@@ -3,7 +3,6 @@ package com.catdock.app
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.widget.Toast
@@ -37,8 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.catdock.app.data.Session
-import com.catdock.app.data.PendingDownload
-import com.catdock.app.data.parseDownloadUri
 import com.catdock.app.ui.AppNav
 import com.catdock.app.ui.theme.CatdockTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,18 +75,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        handleDownloadIntent(intent)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleDownloadIntent(intent)
-    }
-
-    /** 接收 catdock://download?url=...&name=...（1DM 桥转发） */
-    private fun handleDownloadIntent(intent: Intent?) {
-        parseDownloadUri(intent?.data)?.let { PendingDownload.req.value = it }
     }
 }
 

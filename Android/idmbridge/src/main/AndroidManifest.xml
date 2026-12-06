@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- 无启动图标、无桌面入口：仅在影迷等应用拉起 1DM 时被系统命中 -->
     <application
         android:allowBackup="false"
         android:label="CatDock 下载"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Translucent.NoTitleBar">
 
         <activity

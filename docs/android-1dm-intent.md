@@ -240,8 +240,9 @@ adb logcat -d | grep -iE "START u0|cmp=" | tail -5
 ```
 影迷 --(intent: package=idm..., scheme=idmdownload, S.title=名称)--> 桥接 APK
 桥接解析 url / name
-  → intent: catdock://download?url=...&name=...  (package=com.catdock.app)
-  → CatDock 投递服务器 /download
+  → 首次：弹窗填写服务器地址 + AUTH_KEY + 用户名 + 密码（保存在桥接私有存储）
+  → 登录换令牌 → POST /download 直接投递服务端
+  → 全程不打开 CatDock 主界面
 ```
 
 桥接需要注册（对齐 1DM 清单）：
@@ -265,31 +266,43 @@ adb logcat -d | grep -iE "START u0|cmp=" | tail -5
 
 ## 10. 1DM 桥接 APK 使用说明
 
-### 10.1 两个包的分工
+### 10.1 包的分工
 
 | 包 | 版本 | 作用 |
 | --- | --- | --- |
-| `catdock-v1.3.0-release.apk` | 1.3.0 | CatDock 主包，新增 `catdock://download` 接收与自动投递 |
-| `catdock-1dm-bridge-v1.1-release.apk` | 1.1 | 桥接包，包名冒充 1DM+，只负责把 intent 转给 CatDock |
+| `catdock-v1.3.0-release.apk` | 1.3.0 | CatDock 主包，仅用于正常播放/任务管理；已移除 `catdock://` 接收 |
+| `catdock-1dm-bridge-v1.2-release.apk` | 1.2 | 桥接包，包名冒充 1DM+，自行登录并投递，**不需要 CatDock 在前台或后台** |
 
 ### 10.2 安装顺序
 
-1. 安装主包：`adb install -r --user 0 catdock-v1.3.0-release.apk`，打开并登录 CatDock。
+1. 安装主包：`adb install -r --user 0 catdock-v1.3.0-release.apk`（仅日常使用需要，与桥接无依赖）。
 2. 卸载真实 1DM+（同包名不能共存）：
    `adb uninstall --user 0 idm.internet.download.manager.plus`
-3. 安装桥接：`adb install --user 0 catdock-1dm-bridge-v1.1-release.apk`
+3. 安装桥接：`adb install --user 0 catdock-1dm-bridge-v1.2-release.apk`
 4. 桥接无桌面图标，装完即生效，不用打开。
 
-### 10.3 日常使用
+### 10.3 首次配置
+
+在影迷点「下载」→ 弹窗中展开「服务器设置」，填写：
+
+| 字段 | 说明 |
+| --- | --- |
+| 服务器地址 | 形如 `http://192.168.1.2:5010/前缀`，与 CatDock 登录页一致 |
+| 访问密钥 | AUTH_KEY |
+| 用户名 / 密码 | CatDock 下载账号 |
+| 信任自签名证书 | 使用自签 HTTPS 时勾选 |
+
+点「开始下载」后配置保存在桥接私有存储，之后只显示链接与文件名。
+
+### 10.4 日常使用
 
 1. 在影迷点「下载」。
-2. 弹出「下载」小窗，只显示链接与文件名，文件名可改。
-3. 点「开始下载」→ 顶部提示「已加入下载队列」→ CatDock 任务页可见进度。
-4. 点「取消」则不下载。
+2. 弹窗只显示链接与文件名（可改）。
+3. 点「开始下载」→ 提示「已加入下载队列」，**不打开 CatDock**。
+4. 令牌过期会自动用保存的账号重登；登录失败才重新展开设置并提示原因。
 
-### 10.4 注意事项
+### 10.5 注意事项
 
 - 桥接与真实 1DM+ 互斥：想装回 1DM+ 必须先卸载桥接。
-- 未登录 CatDock 时，链接会挂起，登录后自动投递一次。
-- 桥接转发失败（未装 CatDock）会提示「未安装 CatDock，无法下载」。
+- 登录信息只存在桥接私有目录，卸载即清除；换服务器/账号需在弹窗里改。
 - 桥接不上架商店，仅侧载使用。

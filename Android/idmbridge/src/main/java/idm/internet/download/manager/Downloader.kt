@@ -3,36 +3,54 @@ package idm.internet.download.manager
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
+import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.catdock.idmbridge.ApiException
+import com.catdock.idmbridge.AuthException
+import com.catdock.idmbridge.BridgeApi
+import com.catdock.idmbridge.BridgeConfig
+import kotlin.concurrent.thread
 
 /**
  * 1DM+ 兼容桥：
- * 影迷等应用把下载 intent 写死给 1DM 包名，这里接住后弹一个极简确认框（链接 + 文件名），
- * 用户确认后转发 catdock://download 给 CatDock，由服务器下载。
+ * 影迷等应用把下载 intent 写死给 1DM 包名，这里接住后弹确认框，
+ * 首次填写一次服务器与登录信息，之后直接调用 CatDock 服务端 /download，
+ * 不再跳转 CatDock 主界面。
  */
 class Downloader : Activity() {
 
+    private lateinit var cfg: BridgeConfig
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cfg = BridgeConfig(this)
         val link = parseLink(intent)
         if (link == null) {
-            Toast.makeText(this, "未识别到下载链接", Toast.LENGTH_SHORT).show()
+            toast("未识别到下载链接")
             finish()
             return
         }
-        showConfirmDialog(link)
+        showDialog(link, notice = null, expandSettings = !cfg.hasCredentials())
     }
 
-    private fun showConfirmDialog(link: Link) {
-        val pad = (16 * resources.displayMetrics.density).toInt()
+    private fun showDialog(link: Link, notice: String?, expandSettings: Boolean) {
         val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), 0)
+        }
 
         val linkView = TextView(this).apply {
             text = link.url
@@ -40,63 +58,161 @@ class Downloader : Activity() {
             setTextIsSelectable(true)
             maxLines = 4
         }
+        root.addView(linkView)
+
         val nameInput = EditText(this).apply {
             setText(link.name.orEmpty())
             hint = "文件名"
             inputType = InputType.TYPE_CLASS_TEXT
             isSingleLine = true
         }
+        root.addView(nameInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
-        val box = LinearLayout(this).apply {
+        // 可折叠的服务器设置
+        val settingsTitle = TextView(this).apply {
+            text = if (expandSettings) "服务器设置 ▴" else "服务器设置 ▾"
+            textSize = 13f
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        root.addView(settingsTitle)
+
+        val settings = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, (pad * 0.5f).toInt(), pad, 0)
-            addView(
-                linkView,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-            addView(
-                nameInput,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = (12 * density).toInt() },
-            )
+            visibility = if (expandSettings) View.VISIBLE else View.GONE
+        }
+        fun field(value: String, hint: String, password: Boolean = false): EditText =
+            EditText(this).apply {
+                setText(value)
+                this.hint = hint
+                inputType = if (password) {
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                } else {
+                    InputType.TYPE_CLASS_TEXT
+                }
+                isSingleLine = true
+            }
+
+        val baseUrlInput = field(cfg.baseUrl, "服务器地址，如 http://192.168.1.2:5010/前缀")
+        val authKeyInput = field(cfg.authKey, "访问密钥（AUTH_KEY）")
+        val userInput = field(cfg.user, "用户名")
+        val passwordInput = field(cfg.password, "密码", password = true)
+        val trustAllBox = CheckBox(this).apply {
+            text = "信任自签名证书"
+            textSize = 12f
+            isChecked = cfg.trustAllCerts
+        }
+        listOf(baseUrlInput, authKeyInput, userInput, passwordInput).forEach {
+            settings.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        }
+        settings.addView(trustAllBox)
+        root.addView(settings)
+
+        settingsTitle.setOnClickListener {
+            val show = settings.visibility != View.VISIBLE
+            settings.visibility = if (show) View.VISIBLE else View.GONE
+            settingsTitle.text = if (show) "服务器设置 ▴" else "服务器设置 ▾"
         }
 
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("下载")
-            .setView(box)
-            .setNegativeButton("取消") { _, _ -> finish() }
-            .setPositiveButton("开始下载") { _, _ ->
-                val name = nameInput.text.toString().trim().ifEmpty { null }
-                forward(link.url, name)
-                finish()
-            }
-            .setOnCancelListener { finish() }
-            .show()
-    }
-
-    /** 转发给 CatDock 主包 */
-    private fun forward(url: String, name: String?) {
-        val target = Uri.Builder()
-            .scheme("catdock")
-            .authority("download")
-            .appendQueryParameter("url", url)
-            .apply { if (name != null) appendQueryParameter("name", name) }
-            .build()
-        try {
-            startActivity(
-                Intent(Intent.ACTION_VIEW, target).apply {
-                    setPackage(CATDOCK_PACKAGE)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!notice.isNullOrBlank()) {
+            root.addView(
+                TextView(this).apply {
+                    text = notice
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#D93025"))
+                    setPadding(0, dp(8), 0, 0)
                 },
             )
-        } catch (_: Exception) {
-            Toast.makeText(this, "未安装 CatDock，无法下载", Toast.LENGTH_LONG).show()
         }
+
+        val scroll = ScrollView(this).apply { addView(root) }
+
+        val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("下载")
+            .setView(scroll)
+            .setNegativeButton("取消") { _, _ -> finish() }
+            .setPositiveButton("开始下载", null)
+            .setOnCancelListener { finish() }
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val url = link.url
+                val name = nameInput.text.toString().trim().ifEmpty { null }
+                val baseUrl = baseUrlInput.text.toString().trim()
+                val authKey = authKeyInput.text.toString().trim()
+                val user = userInput.text.toString().trim()
+                val password = passwordInput.text.toString()
+
+                val missing = when {
+                    baseUrl.isBlank() -> "请填写服务器地址"
+                    authKey.isBlank() -> "请填写访问密钥"
+                    user.isBlank() -> "请填写用户名"
+                    password.isBlank() -> "请填写密码"
+                    else -> null
+                }
+                if (missing != null) {
+                    settings.visibility = View.VISIBLE
+                    settingsTitle.text = "服务器设置 ▴"
+                    toast(missing)
+                    return@setOnClickListener
+                }
+
+                // 保存后静默使用，后续不再弹设置
+                val credentialChanged =
+                    baseUrl != cfg.baseUrl || user != cfg.user || password != cfg.password
+                cfg.baseUrl = baseUrl
+                cfg.authKey = authKey
+                cfg.user = user
+                cfg.password = password
+                cfg.trustAllCerts = trustAllBox.isChecked
+                if (credentialChanged) cfg.clearToken()
+
+                dialog.dismiss()
+                submit(url, name)
+            }
+        }
+        dialog.show()
+    }
+
+    private fun submit(url: String, name: String?) {
+        thread {
+            val result = try {
+                Result.success(BridgeApi.submit(cfg, url, name))
+            } catch (e: AuthException) {
+                Result.failure(e)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            runOnUiThread {
+                val error = result.exceptionOrNull()
+                when {
+                    error is AuthException -> {
+                        cfg.clearToken()
+                        showDialog(
+                            Link(url, name),
+                            notice = "登录失败：${error.message}，请检查并重新保存登录信息",
+                            expandSettings = true,
+                        )
+                    }
+                    error is ApiException -> {
+                        toast("投递失败：${error.message}")
+                        finish()
+                    }
+                    error != null -> {
+                        toast("投递失败：${error.message ?: "网络异常"}")
+                        finish()
+                    }
+                    else -> {
+                        toast(result.getOrNull() ?: "已加入下载队列")
+                        finish()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun toast(text: String) {
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
 
     private data class Link(val url: String, val name: String?)
@@ -104,10 +220,7 @@ class Downloader : Activity() {
     private fun parseLink(intent: Intent?): Link? {
         if (intent == null) return null
 
-        // 1) intent.data：可能是 http(s)，也可能是 idmdownload://<url>
         val fromData = extractUrl(intent.dataString)
-
-        // 2) 分享文本 / 其它字符串 extra
         val extras = intent.extras
         val textCandidates = buildList {
             intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::add)
@@ -118,7 +231,6 @@ class Downloader : Activity() {
         }
         val url = fromData ?: textCandidates.firstNotNullOfOrNull(::extractUrl) ?: return null
 
-        // 3) 文件名：优先 title，其次 name/filename，最后取第一个非链接文本
         val nameKeys = listOf("title", "name", "filename", "file_name")
         val name = nameKeys.firstNotNullOfOrNull { key ->
             extras?.getString(key)?.trim()?.takeIf { it.isNotEmpty() && extractUrl(it) == null }
@@ -128,7 +240,6 @@ class Downloader : Activity() {
         return Link(url, name)
     }
 
-    /** 从任意字符串里提取第一个 http(s) 链接，兼容 percent 编码 */
     private fun extractUrl(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         URL_RE.find(raw)?.value?.let { return it }
@@ -137,7 +248,6 @@ class Downloader : Activity() {
     }
 
     private companion object {
-        const val CATDOCK_PACKAGE = "com.catdock.app"
         val URL_RE = Regex("""https?://[^\s"'<>]+""")
     }
 }
