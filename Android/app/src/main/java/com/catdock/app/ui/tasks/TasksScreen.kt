@@ -1,6 +1,12 @@
 package com.catdock.app.ui.tasks
 
 import android.util.Log
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,25 +15,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -39,9 +42,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.catdock.app.data.ApiException
@@ -50,36 +61,41 @@ import com.catdock.app.data.AuthExpiredException
 import com.catdock.app.data.DownloadReq
 import com.catdock.app.data.Task
 import com.catdock.app.ui.ScreenModel
-import com.catdock.app.ui.components.BentoDialog
-import com.catdock.app.ui.components.BentoDialogButtons
-import com.catdock.app.ui.components.BentoDialogTitle
-import com.catdock.app.ui.components.BentoSkeleton
-import com.catdock.app.ui.components.CatBadge
-import com.catdock.app.ui.components.CatButton
-import com.catdock.app.ui.components.CatButtonVariant
-import com.catdock.app.ui.components.CatCard
-import com.catdock.app.ui.components.CatConfirmButton
+import com.catdock.app.ui.components.CatActionSheet
+import com.catdock.app.ui.components.CatAlertDialog
+import com.catdock.app.ui.components.CatBottomSheet
+import com.catdock.app.ui.components.CatCell
+import com.catdock.app.ui.components.CatDivider
 import com.catdock.app.ui.components.CatEmptyState
-import com.catdock.app.ui.components.CatField
+import com.catdock.app.ui.components.CatFormArea
+import com.catdock.app.ui.components.CatFormCell
+import com.catdock.app.ui.components.CatGroup
+import com.catdock.app.ui.components.CatGroupFooter
+import com.catdock.app.ui.components.CatNavBar
+import com.catdock.app.ui.components.CatPrimaryButton
 import com.catdock.app.ui.components.CatProgress
+import com.catdock.app.ui.components.CatSectionHeader
+import com.catdock.app.ui.components.CatSheetAction
+import com.catdock.app.ui.components.CatSkeleton
+import com.catdock.app.ui.components.CatStatusText
+import com.catdock.app.ui.components.CatTextAction
 import com.catdock.app.ui.components.CatToast
 import com.catdock.app.ui.components.CatToastHost
-import com.catdock.app.ui.components.CatTone
-import com.catdock.app.ui.components.bentoEnter
-import com.catdock.app.ui.components.catNumeric
-import com.catdock.app.ui.components.catTap
-import com.catdock.app.ui.components.colors
+import com.catdock.app.ui.components.HealthDot
+import com.catdock.app.ui.components.HealthState
+import com.catdock.app.ui.components.catPressable
 import com.catdock.app.ui.components.rememberCatToastState
 import com.catdock.app.ui.theme.LocalPalette
 import com.catdock.app.ui.theme.LocalSpec
-import com.catdock.app.ui.theme.catControlShape
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** 任务页模型：4s 静默轮询 + 任务操作 + 新建任务 */
@@ -88,7 +104,7 @@ class TasksModel(private val repo: AppRepository) : ScreenModel() {
     private val _tasks = MutableStateFlow<List<Task>>(emptyList())
     val tasks: StateFlow<List<Task>> = _tasks
 
-    // 初值 true：首个响应到达前显示转圈，之后不再由轮询打开（见 refresh）
+    // 初值 true：首个响应到达前显示骨架，之后不再由轮询打开（见 refresh）
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading
 
@@ -111,8 +127,6 @@ class TasksModel(private val repo: AppRepository) : ScreenModel() {
     }
 
     fun stopPolling() {
-        // 必须取消协程：仅置布尔标志时，旧协程在 delay 结束后会继续跑，
-        // 快速切换 Tab 会叠加多个轮询循环
         pollJob?.cancel()
         pollJob = null
     }
@@ -124,11 +138,8 @@ class TasksModel(private val repo: AppRepository) : ScreenModel() {
         } catch (e: AuthExpiredException) {
             _authError.tryEmit(e.message ?: "登录已过期")
         } catch (e: Exception) {
-            // 轮询失败保留旧数据；记日志便于 adb logcat 诊断
             Log.w("CatdockNet", "tasks poll error: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
-            // 转圈只跟随首次拉取：失败后按 4s 静默重试，连接断了有顶栏状态灯提示。
-            // 每次重试都开合转圈会让空态文案和转圈来回切换，看着像在闪跳
             if (firstAttempt) _loading.value = false
         }
     }
@@ -188,28 +199,23 @@ private val STATUS_LABEL = mapOf(
     "failed" to "失败",
 )
 
-/** 对齐网页 .badge-* 配色：下载=主色蓝 收集=黄 排队=蓝 完成=绿 暂停=中性灰 失败=红 */
-private val STATUS_TONE = mapOf(
-    "queued" to CatTone.BLUE,
-    "collecting" to CatTone.AMBER,
-    "running" to CatTone.PRIMARY,
-    "paused" to CatTone.NEUTRAL,
-    "done" to CatTone.GREEN,
-    "failed" to CatTone.RED,
-)
-
 @Composable
 fun TasksScreen(
     vm: TasksModel,
+    health: HealthState,
     onAuthExpired: (String) -> Unit,
     onOpenPlayer: (String) -> Unit,
 ) {
+    val p = LocalPalette.current
     val spec = LocalSpec.current
     val tasks by vm.tasks.collectAsState()
     val loading by vm.loading.collectAsState()
-    var showNewTask by remember { mutableStateOf(false) }
-    var dialogUrl by remember { mutableStateOf("") }
+    val clipboard = LocalClipboardManager.current
     val toast = rememberCatToastState()
+
+    var newTaskOpen by remember { mutableStateOf(false) }
+    var sheetTask by remember { mutableStateOf<Task?>(null) }
+    var confirmTask by remember { mutableStateOf<Task?>(null) }
 
     DisposableEffect(Unit) {
         vm.startPolling()
@@ -222,331 +228,432 @@ fun TasksScreen(
         vm.authError.collect { onAuthExpired(it) }
     }
 
-    // 左右内边距统一由 spec 给：卡片不贴屏幕边，也不各页各留一套
-    Box(
-        Modifier
-            .fillMaxSize()
-            .padding(horizontal = spec.screenPadding.dp)
-    ) {
+    fun copyInfo(task: Task) {
+        clipboard.setText(AnnotatedString(task.outputFile ?: task.url ?: task.id))
+        toast.show(CatToast("已复制"))
+    }
+
+    // 悬浮操作按钮：可拖动；靠近左右边缘时自动吸附，只留一小截在屏幕内
+    val density = LocalDensity.current
+    val fabSizePx = with(density) { 56.dp.toPx() }
+    val fabMarginX = with(density) { spec.screenPadding.dp.toPx() }
+    val fabMarginBottom = with(density) { 16.dp.toPx() }
+    val snapEdgePx = with(density) { 48.dp.toPx() }
+    // 吸附后露在屏幕内的宽度，只留一点点提示位置
+    val snapVisiblePx = with(density) { 10.dp.toPx() }
+    // 吸附隐藏时向屏幕内额外给出的可抓取区域（视觉上仍然只有一小截）
+    val grabWidth = 44.dp
+    // 小于这个位移视为轻点，不触发吸附
+    val snapMovementPx = with(density) { 12.dp.toPx() }
+    var pageSize by remember { mutableStateOf(IntSize.Zero) }
+    var dragShift by remember { mutableStateOf(Offset.Zero) }
+    var snapShift by remember { mutableStateOf(Offset.Zero) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragDistance by remember { mutableStateOf(0f) }
+    // -1 吸在左边、0 在页面内、1 吸在右边
+    var snapSide by remember { mutableStateOf(0) }
+    val fabShift by animateOffsetAsState(
+        targetValue = if (dragging) dragShift else snapShift,
+        animationSpec = if (dragging) snap() else tween(220),
+    )
+    // 未拖动时（右下角）按钮左上角的位置
+    val restLeft = pageSize.width - fabMarginX - fabSizePx
+
+    // 从隐藏状态完整露出来：吸在左边就回到左边距，吸在右边就回到原位
+    fun revealFab(fromDrag: Boolean) {
+        val targetLeft = if (snapSide < 0) fabMarginX else restLeft
+        val target = Offset(targetLeft - restLeft, dragShift.y)
+        dragShift = target
+        snapShift = target
+        // 拖动中不清除吸附侧标记，否则抓取区域会在手势中途被移除，拖动会中断
+        if (!fromDrag) snapSide = 0
+    }
+
+    fun endFabDrag() {
+        dragging = false
+        val left = restLeft + dragShift.x
+        // 轻点不算拖动（静止位置本身就在右边缘的吸附区内），
+        // 只有真的拖动过，才在靠近左/右边缘时吸附隐藏
+        val target: Offset
+        val side: Int
+        when {
+            dragDistance < snapMovementPx -> {
+                target = dragShift
+                side = 0
+            }
+
+            left < snapEdgePx -> {
+                target = Offset(snapVisiblePx - fabSizePx - restLeft, dragShift.y)
+                side = -1
+            }
+
+            left + fabSizePx > pageSize.width - snapEdgePx -> {
+                target = Offset(pageSize.width - snapVisiblePx - restLeft, dragShift.y)
+                side = 1
+            }
+
+            else -> {
+                target = dragShift
+                side = 0
+            }
+        }
+        dragShift = target
+        snapShift = target
+        snapSide = side
+    }
+
+    fun dragFabBy(delta: Offset) {
+        dragDistance += abs(delta.x) + abs(delta.y)
+        // 拖动时限制在页面内：水平留 screenPadding，垂直上下各 16dp
+        val maxShiftX = (pageSize.width - fabSizePx - fabMarginX * 2).coerceAtLeast(0f)
+        val maxShiftY = (pageSize.height - fabSizePx - fabMarginBottom * 2).coerceAtLeast(0f)
+        dragShift = Offset(
+            (dragShift.x + delta.x).coerceIn(-maxShiftX, 0f),
+            (dragShift.y + delta.y).coerceIn(-maxShiftY, 0f),
+        )
+    }
+
+    Box(Modifier.fillMaxSize().onSizeChanged { pageSize = it }) {
         Column(Modifier.fillMaxSize()) {
-            // 任务页只保留快捷输入 + 列表：首屏可见任务数最大化
-            QuickAddCard(
-                onSubmit = { url -> vm.submit(DownloadReq(url = url, format = "mp4")) },
-                onMore = { url ->
-                    dialogUrl = url
-                    showNewTask = true
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = spec.gap.dp),
+            CatNavBar(
+                title = "下载",
+                leading = { HealthDot(health) },
             )
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    loading -> BentoSkeleton(
-                        rows = 4,
-                        modifier = Modifier.fillMaxWidth().padding(top = spec.gap.dp, bottom = spec.bottomInset.dp + 12.dp),
+                    loading -> CatSkeleton(
+                        rows = 6,
+                        modifier = Modifier.padding(top = spec.groupGap.dp),
                     )
 
                     tasks.isEmpty() -> Box(
-                        // 空态贴着输入格往下排：居中会让首屏裂成上下两段空白
-                        Modifier.fillMaxSize().padding(horizontal = 8.dp).padding(top = spec.gap.dp),
-                        contentAlignment = Alignment.TopCenter,
+                        Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         CatEmptyState(
                             icon = Icons.Filled.Download,
                             text = "暂无任务",
-                            hint = "在上方粘贴链接即可新建下载任务",
+                            hint = "点右下角按钮新建下载任务",
                         )
                     }
 
                     else -> LazyColumn(
-                        contentPadding = PaddingValues(
-                            top = spec.gap.dp,
-                            bottom = spec.bottomInset.dp + 12.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(spec.gap.dp),
                         modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = spec.groupGap.dp, bottom = 12.dp),
                     ) {
-                        itemsIndexed(tasks, key = { _, t -> t.id }) { index, t ->
-                            TaskCard(
-                                task = t,
-                                enterIndex = index % 6,
-                                onAction = { act -> vm.op(act, t.id) },
-                                onPreview = { onOpenPlayer(t.id) },
-                            )
+                        itemsIndexed(tasks, key = { _, t -> t.id }) { index, task ->
+                            Column(Modifier.fillMaxWidth().background(p.surface)) {
+                                TaskRow(
+                                    task = task,
+                                    onOpen = { sheetTask = task },
+                                )
+                                if (index != tasks.lastIndex) CatDivider()
+                            }
                         }
                     }
                 }
             }
         }
+        FloatingActionButton(
+            onClick = {
+                // 隐藏状态下轻点先把它完整露出来，再点一次才是打开面板
+                if (snapSide == 0) newTaskOpen = true else revealFab(fromDrag = false)
+            },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = spec.screenPadding.dp, bottom = 16.dp)
+                .offset { IntOffset(fabShift.x.roundToInt(), fabShift.y.roundToInt()) }
+                .pointerInput(pageSize) {
+                    detectDragGestures(
+                        onDragStart = {
+                            dragging = true
+                            dragDistance = 0f
+                            // 隐藏状态抓起来时先完整露出来，再跟手拖动
+                            if (snapSide != 0) revealFab(fromDrag = true)
+                        },
+                        onDragCancel = { dragging = false },
+                        onDragEnd = { endFabDrag() },
+                        onDrag = { change, drag ->
+                            change.consume()
+                            dragFabBy(drag)
+                        },
+                    )
+                },
+            containerColor = p.primary,
+            contentColor = Color.White,
+            shape = CircleShape,
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "新建下载任务")
+        }
+        // 隐藏时视觉只留一小截，但可抓取范围向屏幕内多给一块：拖一下或双击都能把它弄出来
+        if (snapSide != 0) {
+            Box(
+                Modifier
+                    .align(if (snapSide < 0) Alignment.BottomStart else Alignment.BottomEnd)
+                    .offset { IntOffset(0, fabShift.y.roundToInt()) }
+                    .padding(
+                        start = if (snapSide < 0) with(density) { snapVisiblePx.toDp() } else 0.dp,
+                        end = if (snapSide > 0) with(density) { snapVisiblePx.toDp() } else 0.dp,
+                        bottom = 16.dp,
+                    )
+                    .size(width = grabWidth, height = 56.dp)
+                    .pointerInput(pageSize, snapSide) {
+                        detectDragGestures(
+                            onDragStart = {
+                                dragging = true
+                                dragDistance = 0f
+                                revealFab(fromDrag = true)
+                            },
+                            onDragCancel = { dragging = false },
+                            onDragEnd = { endFabDrag() },
+                            onDrag = { change, drag ->
+                                change.consume()
+                                dragFabBy(drag)
+                            },
+                        )
+                    }
+                    .pointerInput(snapSide) {
+                        detectTapGestures(
+                            onTap = { revealFab(fromDrag = false) },
+                            onDoubleTap = { revealFab(fromDrag = false) },
+                        )
+                    },
+            )
+        }
         CatToastHost(toast)
     }
 
-    if (showNewTask) {
-        NewTaskDialog(
-            initialUrl = dialogUrl,
-            onDismiss = { showNewTask = false },
+    sheetTask?.let { task ->
+        val actions = buildList {
+            if (task.status == "running" || task.status == "paused") {
+                add(CatSheetAction("预览播放") {
+                    sheetTask = null
+                    onOpenPlayer(task.id)
+                })
+            }
+            when (task.status) {
+                "running", "collecting" -> add(CatSheetAction("暂停下载") {
+                    sheetTask = null
+                    vm.op("pause", task.id)
+                })
+
+                "paused" -> add(CatSheetAction("恢复下载") {
+                    sheetTask = null
+                    vm.op("resume", task.id)
+                })
+
+                "queued" -> add(CatSheetAction("置顶") {
+                    sheetTask = null
+                    vm.op("pin", task.id)
+                })
+            }
+            add(CatSheetAction("删除任务", danger = true) {
+                sheetTask = null
+                confirmTask = task
+            })
+        }
+        CatActionSheet(
+            onDismiss = { sheetTask = null },
+            title = task.saveName ?: task.id,
+            subtitle = task.outputFile ?: task.url,
+            onSubtitleClick = { copyInfo(task) },
+            actions = actions,
+        )
+    }
+
+    confirmTask?.let { task ->
+        CatAlertDialog(
+            title = "删除任务？",
+            message = "任务记录和下载进度会一并从服务器上移除，已下载的文件不会被删。",
+            confirmText = "删除",
+            danger = true,
+            onConfirm = {
+                confirmTask = null
+                vm.op("delete", task.id)
+            },
+            onDismiss = { confirmTask = null },
+        )
+    }
+
+    if (newTaskOpen) {
+        NewTaskSheet(
+            onDismiss = { newTaskOpen = false },
             onSubmit = { req ->
-                showNewTask = false
+                newTaskOpen = false
                 vm.submit(req)
             },
         )
     }
 }
 
+/** 任务行：两行信息 + 可选 2dp 进度线，整行可点/长按 */
 @Composable
-private fun TaskCard(
-    task: Task,
-    enterIndex: Int,
-    onAction: (String) -> Unit,
-    onPreview: () -> Unit,
-) {
+private fun TaskRow(task: Task, onOpen: () -> Unit) {
     val p = LocalPalette.current
     val spec = LocalSpec.current
-    val tone = STATUS_TONE[task.status] ?: CatTone.NEUTRAL
-    val (toneFg, _) = tone.colors()
-    val previewable = task.status == "running" || task.status == "paused"
+    val statusColor = when (task.status) {
+        "running" -> p.primary
+        "failed" -> p.danger
+        else -> p.text2
+    }
+    val statusText = if (task.status == "running" && task.stage == "muxing") {
+        "合成中"
+    } else {
+        STATUS_LABEL[task.status] ?: task.status
+    }
+    val percent = task.progress.toInt()
+    val second = when (task.status) {
+        "running" -> if (task.stage == "muxing") "$percent% · 合成中" else buildString {
+            append("$percent%")
+            task.segments?.let { if (it.total > 0) append(" · ${it.done}/${it.total} 分段") }
+        }
 
-    CatCard(
+        "paused" -> "$percent% · 已暂停"
+        "queued" -> task.queuePos?.let { "排队中 · 第 $it 位" } ?: "排队中"
+        "done" -> "已完成 · ${task.outputFormat ?: "mp4"}"
+        "failed" -> if (task.retryCount > 0) "失败 · 已重试 ${task.retryCount} 次" else "失败"
+        "collecting" -> "解析分片链接中"
+        else -> statusText
+    }
+    val showProgress = task.status == "running" || task.status == "paused"
+
+    Column(
         Modifier
             .fillMaxWidth()
-            .bentoEnter(enterIndex),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .catPressable(onClick = onOpen, onLongClick = onOpen)
+            .heightIn(min = spec.rowHeightDouble.dp)
+            .padding(horizontal = spec.rowPadding.dp, vertical = 10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 task.saveName ?: task.id,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
+                fontSize = 16.sp,
                 color = p.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            // 下载结束进入转封装时显示「合成中」，与网页端保持一致
-            val label =
-                if (task.status == "running" && task.stage == "muxing") "合成中"
-                else STATUS_LABEL[task.status] ?: task.status
-            CatBadge(label, tone)
-        }
-
-        if (task.status == "queued" && task.queuePos != null) {
-            Text("排在第 ${task.queuePos} 位", style = catNumeric(12, p.text3))
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CatProgress(
-                    fraction = (task.progress.toFloat() / 100f).coerceIn(0f, 1f),
-                    modifier = Modifier.weight(1f),
-                    // 流动动画只给 running：暂停/完成静止， queued 不渲染进度条
-                    flowing = task.status == "running",
-                )
-                // 网页 .pct：min-width 38px + 右对齐 + 等宽数字，轮询刷新时不左右跳
-                Text(
-                    buildString {
-                        append("${task.progress.toInt()}%")
-                        task.segments?.let { if (it.total > 0) append(" ${it.done}/${it.total}") }
-                    },
-                    style = catNumeric(12, p.text2),
-                    maxLines = 1,
-                    modifier = Modifier.widthIn(min = 38.dp),
-                )
-            }
-        }
-
-        Text(
-            task.outputFile ?: task.url ?: "",
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = p.text2,
-        )
-
-        Row(
-            // 操作行按通栏列表卡的 56dp 行高下限撑开，拇指落点不挤
-            modifier = Modifier.fillMaxWidth().heightIn(min = spec.listRowHeight.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (previewable) {
-                CatButton("预览", onPreview, variant = CatButtonVariant.GHOST,
-                    icon = Icons.Filled.PlayCircle, small = true)
-            }
-            when (task.status) {
-                "queued" -> CatButton("置顶", { onAction("pin") },
-                    variant = CatButtonVariant.GHOST, icon = Icons.Filled.PushPin, small = true)
-
-                "running", "collecting" -> CatButton("暂停", { onAction("pause") },
-                    variant = CatButtonVariant.GHOST, icon = Icons.Filled.Pause, small = true)
-
-                "paused" -> CatButton("恢复", { onAction("resume") },
-                    variant = CatButtonVariant.GHOST, icon = Icons.Filled.PlayArrow, small = true)
-            }
-            Spacer(Modifier.weight(1f))
-            CatConfirmButton(
-                text = "删除",
-                confirmText = "确认删除该任务？",
-                onConfirm = { onAction("delete") },
-                icon = Icons.Filled.Delete,
-                small = true,
-                detail = "任务记录和下载进度会一并从服务器上移除，已下载的文件不会被删。",
+            Spacer(Modifier.width(12.dp))
+            CatStatusText(
+                text = statusText,
+                color = statusColor,
+                dot = if (task.status == "collecting") p.warning else null,
             )
         }
-
-        if (task.retryCount > 0) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    Icons.Filled.TrendingUp,
-                    contentDescription = null,
-                    modifier = Modifier.size(13.dp),
-                    tint = toneFg,
-                )
-                Text("已重试 ${task.retryCount} 次", fontSize = 12.sp, color = p.text3)
-            }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            second,
+            fontSize = 14.sp,
+            color = if (task.status == "failed") p.danger else p.text2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (showProgress) {
+            Spacer(Modifier.height(6.dp))
+            CatProgress(fraction = (task.progress.toFloat() / 100f).coerceIn(0f, 1f))
         }
     }
 }
 
-/** 新建下载任务：URL 必填，高级选项（Referer / Cookie / UA）折叠；[initialUrl] 由快捷输入格带入 */
+/** 新建任务：底部大面板（约 72% 屏高） */
 @Composable
-private fun NewTaskDialog(initialUrl: String = "", onDismiss: () -> Unit, onSubmit: (DownloadReq) -> Unit) {
+private fun NewTaskSheet(onDismiss: () -> Unit, onSubmit: (DownloadReq) -> Unit) {
     val p = LocalPalette.current
-    var url by remember { mutableStateOf(initialUrl) }
+    val spec = LocalSpec.current
+    val clipboard = LocalClipboardManager.current
+    var url by remember { mutableStateOf("") }
     var saveName by remember { mutableStateOf("") }
+    var format by remember { mutableStateOf("mp4") }
     var referer by remember { mutableStateOf("") }
     var cookie by remember { mutableStateOf("") }
     var userAgent by remember { mutableStateOf("") }
-    var format by remember { mutableStateOf("mp4") }
-    var adv by remember { mutableStateOf(false) }
+    var clipboardHint by remember { mutableStateOf(false) }
 
-    BentoDialog(onDismiss) {
-        BentoDialogTitle(
-            "新建下载任务",
-            trailing = {
-                Icon(
-                    Icons.Filled.Close,
-                    contentDescription = "关闭",
-                    tint = p.text3,
-                    modifier = Modifier.size(20.dp).catTap(onClick = onDismiss, shape = catControlShape()),
-                )
-            },
-        )
-        CatField(url, { url = it }, "视频链接（m3u8 或直链）*", singleLine = false, minLines = 3)
-        CatField(saveName, { saveName = it }, "保存文件名（可选）")
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("输出格式", fontSize = 13.sp, color = p.text2, modifier = Modifier.weight(1f))
-            listOf("mp4", "mkv").forEach { f ->
-                CatButton(
-                    text = f,
-                    onClick = { format = f },
-                    variant = if (f == format) CatButtonVariant.PRIMARY else CatButtonVariant.GHOST,
-                    small = true,
-                )
+    // 读剪贴板链接但只填不提交
+    LaunchedEffect(Unit) {
+        if (url.isBlank()) {
+            val text = clipboard.getText()?.text?.trim().orEmpty()
+            if (text.startsWith("http")) {
+                url = text
+                clipboardHint = true
             }
         }
-        CatButton(
-            text = if (adv) "收起高级选项" else "高级选项（Referer / Cookie / UA）",
-            onClick = { adv = !adv },
-            variant = CatButtonVariant.GHOST,
-            modifier = Modifier.fillMaxWidth(),
-            small = true,
-        )
-        if (adv) {
-            CatField(referer, { referer = it }, "Referer")
-            CatField(cookie, { cookie = it }, "Cookie", singleLine = false, minLines = 2)
-            CatField(userAgent, { userAgent = it }, "User-Agent")
-        }
-        BentoDialogButtons(
-            confirmText = "提交",
-            onConfirm = {
-                onSubmit(
-                    DownloadReq(
-                        url = url.trim(),
-                        saveName = saveName.trim().ifEmpty { null },
-                        referer = referer.trim().ifEmpty { null },
-                        cookie = cookie.trim().ifEmpty { null },
-                        userAgent = userAgent.trim().ifEmpty { null },
-                        format = format,
-                    ),
-                )
-            },
-            dismissText = "取消",
-            onDismiss = onDismiss,
-            confirmEnabled = url.isNotBlank(),
-        )
     }
-}
 
-// ---------- 任务页 bento 单元 ----------
-
-/**
- * 快捷输入格（单行扁平）：粘贴链接 + 渐变发送钮，直接以默认 mp4 提交；
- * 右侧「更多」打开完整新建任务弹窗（高级选项在弹窗里，保持本格单行干净）。
- */
-@Composable
-private fun QuickAddCard(
-    onSubmit: (String) -> Unit,
-    onMore: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val p = LocalPalette.current
-    var url by remember { mutableStateOf("") }
-    // 不写死高度：M3 OutlinedTextField 内部固定 16dp 上下留白，56dp 是它的最小可用高度，
-    // 用 height() 压到 56 以下会把占位文案裁掉（heightIn(min) 不会，所以别用 height）
-    CatCard(modifier.bentoEnter(0), contentPadding = 6.dp, verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+    CatBottomSheet(onDismiss = onDismiss, heightFraction = 0.72f, scrollable = false) {
+        Text(
+            "新建下载任务",
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Medium,
+            color = p.text,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(spec.groupGap.dp),
         ) {
-            OutlinedTextField(
-                value = url,
-                onValueChange = { url = it },
-                // 占位文案压到一行：过长会换行把整格撑厚
-                placeholder = { Text("粘贴链接…", fontSize = 14.sp, color = p.text3) },
-                singleLine = true,
-                textStyle = TextStyle(fontSize = 14.sp, color = p.text),
-                shape = catControlShape(),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = p.text,
-                    unfocusedTextColor = p.text,
-                    focusedContainerColor = p.inputBg,
-                    unfocusedContainerColor = p.inputBg.copy(alpha = p.inputBg.alpha * 0.75f),
-                    cursorColor = p.primary,
-                    focusedBorderColor = p.primary,
-                    unfocusedBorderColor = p.border,
-                ),
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .catTap(onClick = { onMore(url.trim()) }, shape = catControlShape(), ripple = true),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.Tune,
-                    contentDescription = "更多选项",
-                    tint = p.text2,
-                    modifier = Modifier.size(20.dp),
+            CatSectionHeader("链接")
+            CatGroup {
+                CatFormArea(
+                    label = "视频链接（m3u8 或直链）",
+                    value = url,
+                    onValueChange = { url = it },
+                    placeholder = "http://…",
                 )
             }
-            CatButton(
-                text = "下载",
-                onClick = {
-                    onSubmit(url.trim())
-                    url = ""
-                },
+            if (clipboardHint) CatGroupFooter("已读取剪贴板链接")
+
+            CatSectionHeader("保存")
+            CatGroup {
+                CatFormCell(
+                    label = "文件名",
+                    value = saveName,
+                    onValueChange = { saveName = it },
+                    placeholder = "可选，默认取链接标题",
+                )
+                CatDivider()
+                CatCell(
+                    title = "输出格式",
+                    onClick = { format = if (format == "mp4") "mkv" else "mp4" },
+                    trailing = {
+                        CatTextAction(text = format.uppercase(), onClick = {
+                            format = if (format == "mp4") "mkv" else "mp4"
+                        })
+                    },
+                )
+            }
+
+            CatSectionHeader("高级选项")
+            CatGroup {
+                CatFormCell("Referer", referer, { referer = it }, placeholder = "可选")
+                CatDivider()
+                CatFormCell("Cookie", cookie, { cookie = it }, placeholder = "可选")
+                CatDivider()
+                CatFormCell("UA", userAgent, { userAgent = it }, placeholder = "可选")
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = spec.screenPadding.dp, vertical = 12.dp)) {
+            CatPrimaryButton(
+                text = "开始下载",
                 enabled = url.isNotBlank(),
-                icon = Icons.Filled.Download,
-                small = true,
+                onClick = {
+                    onSubmit(
+                        DownloadReq(
+                            url = url.trim(),
+                            saveName = saveName.trim().ifEmpty { null },
+                            referer = referer.trim().ifEmpty { null },
+                            cookie = cookie.trim().ifEmpty { null },
+                            userAgent = userAgent.trim().ifEmpty { null },
+                            format = format,
+                        ),
+                    )
+                },
             )
         }
     }

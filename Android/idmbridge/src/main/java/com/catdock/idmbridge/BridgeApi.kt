@@ -64,7 +64,7 @@ object BridgeApi {
     }
 
     private fun post(cfg: BridgeConfig, path: String, body: JSONObject, token: String? = null): JSONObject {
-        val base = cfg.baseUrl.trim().trimEnd('/')
+        val base = baseOf(cfg.baseUrl)
         val conn = URL("$base/$path").openConnection() as HttpURLConnection
         if (conn is HttpsURLConnection && cfg.trustAllCerts) {
             conn.sslSocketFactory = trustAllContext().socketFactory
@@ -96,6 +96,16 @@ object BridgeApi {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** 允许直接粘贴 login.html / user.html / admin.html，自动截断到前缀地址 */
+    private fun baseOf(raw: String): String {
+        var base = raw.trim().substringBefore('?').substringBefore('#').trimEnd('/')
+        val last = base.substringAfterLast('/').lowercase()
+        if (last == "login.html" || last == "user.html" || last == "admin.html") {
+            base = base.substringBeforeLast('/', "").trimEnd('/')
+        }
+        return base
     }
 
     private fun trustAllContext(): SSLContext = SSLContext.getInstance("TLS").apply {

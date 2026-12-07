@@ -1,16 +1,13 @@
 package com.catdock.app.ui.filters
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,8 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.catdock.app.data.ApiException
@@ -31,22 +29,17 @@ import com.catdock.app.data.AuthExpiredException
 import com.catdock.app.data.DedupRule
 import com.catdock.app.data.FilterConfig
 import com.catdock.app.ui.ScreenModel
-import com.catdock.app.ui.components.BentoSkeleton
-import com.catdock.app.ui.components.CatBadge
-import com.catdock.app.ui.components.CatButton
-import com.catdock.app.ui.components.CatButtonVariant
-import com.catdock.app.ui.components.CatCard
-import com.catdock.app.ui.components.CatConfirmButton
-import com.catdock.app.ui.components.CatField
+import com.catdock.app.ui.components.CatDivider
+import com.catdock.app.ui.components.CatFormCell
+import com.catdock.app.ui.components.CatGroup
+import com.catdock.app.ui.components.CatPrimaryButton
+import com.catdock.app.ui.components.CatSkeleton
 import com.catdock.app.ui.components.CatSwitch
-import com.catdock.app.ui.components.CatTone
-import com.catdock.app.ui.components.TrackBentoScroll
-import com.catdock.app.ui.components.bentoEnter
-import com.catdock.app.ui.components.catTap
+import com.catdock.app.ui.components.CatTextAction
+import com.catdock.app.ui.components.catPressable
 import com.catdock.app.ui.rememberScreenModel
 import com.catdock.app.ui.theme.LocalPalette
 import com.catdock.app.ui.theme.LocalSpec
-import com.catdock.app.ui.theme.catBadgeShape
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -112,29 +105,15 @@ fun FiltersEditor(
     LaunchedEffect(authExpired) {
         if (authExpired) onAuthExpired(error ?: "登录已过期")
     }
-
     LaunchedEffect(cfg) { notice = null }
 
-    val scroll = rememberScrollState()
-    TrackBentoScroll(scroll)
-
-    // 用普通 Column：本编辑器会嵌进 verticalScroll 的页面（我的页展开过滤规则），
-    // 那种父级给不出高度上限，LazyColumn 会因无限最大高度直接抛 IllegalStateException
-    Column(
-        Modifier
-            .fillMaxWidth()
-            // 左右不留内缩：外层页面已经给了 spec.screenPadding，这里再缩一次会让卡片贴不进栅格宽度
-            .padding(top = 4.dp, bottom = spec.bottomInset.dp + 20.dp),
-        // 三段规则之间按 16dp 组档，卡内栅格仍用 gap
-        verticalArrangement = Arrangement.spacedBy(spec.groupGap.dp),
-    ) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spec.groupGap.dp)) {
         if (loading) {
-            BentoSkeleton(rows = 3, cellHeight = 120.dp)
+            CatSkeleton(rows = 3)
             return@Column
         }
 
-        ChipSection(
-            enterIndex = 0,
+        KeywordGroup(
             title = "拦截广告关键字",
             hint = "链接或文件名含关键字即拦截",
             enabled = cfg.keywords.enabled,
@@ -149,8 +128,7 @@ fun FiltersEditor(
             },
         )
 
-        ChipSection(
-            enterIndex = 1,
+        KeywordGroup(
             title = "文件名过滤",
             hint = "从文件名中删除这些关键字",
             enabled = cfg.filenameFilter.enabled,
@@ -166,117 +144,52 @@ fun FiltersEditor(
             },
         )
 
-        CatCard(
-            Modifier
-                .fillMaxWidth()
-                .bentoEnter(2),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SectionHead(
-                "文件名去重",
-                "按顺序应用正则替换",
-                cfg.filenameDedup.enabled,
-                cfg.filenameDedup.rules.size,
-            ) { vm.config.value = cfg.copy(filenameDedup = cfg.filenameDedup.copy(enabled = it)) }
+        DedupSection(cfg = cfg, vm = vm)
 
-            cfg.filenameDedup.rules.forEachIndexed { index, rule ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CatField(
-                        rule.pattern,
-                        { v -> setRule(vm, cfg, index) { it.copy(pattern = v) } },
-                        "查找（正则）",
-                        modifier = Modifier.weight(1f),
-                    )
-                    CatField(
-                        rule.replacement,
-                        { v -> setRule(vm, cfg, index) { it.copy(replacement = v) } },
-                        "替换为",
-                        modifier = Modifier.weight(1f),
-                    )
-                    CatConfirmButton(
-                        text = "删",
-                        confirmText = "删除该规则？",
-                        detail = "只是从编辑中的列表里移除这条规则，点保存前不会写到服务器。",
-                        onConfirm = {
-                            vm.config.value = cfg.copy(
-                                filenameDedup = cfg.filenameDedup.copy(
-                                    rules = cfg.filenameDedup.rules.toMutableList().also { it.removeAt(index) },
-                                ),
-                            )
-                        },
-                        small = true,
-                    )
-                }
-            }
-            CatButton(
-                "添加规则",
-                {
-                    vm.config.value = cfg.copy(
-                        filenameDedup = cfg.filenameDedup.copy(rules = cfg.filenameDedup.rules + DedupRule()),
-                    )
-                },
-                variant = CatButtonVariant.GHOST,
-                icon = Icons.Filled.Add,
-                small = true,
-            )
+        error?.let {
+            Text(it, modifier = Modifier.padding(horizontal = spec.rowPadding.dp), fontSize = 13.sp, color = p.danger)
+        }
+        notice?.let {
+            Text(it, modifier = Modifier.padding(horizontal = spec.rowPadding.dp), fontSize = 13.sp, color = p.text2)
         }
 
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spec.gap.dp)) {
-            error?.let { Text(it, fontSize = 12.sp, color = p.red) }
-            notice?.let { Text(it, fontSize = 12.sp, color = p.green) }
-        }
-
-        // 主操作固定在底部优先操作区，满宽单手可及
-        CatButton(
-            "保存过滤规则",
-            onClick = { vm.save(onDone = { notice = it }, onExpired = onAuthExpired) },
-            modifier = Modifier.fillMaxWidth(),
+        // 主操作固定在内容末尾，不悬浮
+        CatPrimaryButton(
+            modifier = Modifier.padding(horizontal = spec.rowPadding.dp),
+            text = "保存过滤规则",
             enabled = !authExpired,
+            onClick = { vm.save(onDone = { notice = it }, onExpired = onAuthExpired) },
         )
     }
 }
 
-private fun setRule(
-    vm: FiltersModel,
-    cfg: FilterConfig,
-    index: Int,
-    edit: (DedupRule) -> DedupRule,
-) {
-    val rules = cfg.filenameDedup.rules.toMutableList()
-    rules[index] = edit(rules[index])
-    vm.config.value = cfg.copy(filenameDedup = cfg.filenameDedup.copy(rules = rules))
-}
-
 @Composable
-private fun SectionHead(
+private fun SwitchHeader(
     title: String,
     hint: String,
     enabled: Boolean,
-    count: Int,
     onToggle: (Boolean) -> Unit,
 ) {
     val p = LocalPalette.current
+    val spec = LocalSpec.current
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = spec.rowHeightDouble.dp)
+            .padding(horizontal = spec.rowPadding.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CatSwitch(enabled, onToggle)
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, color = p.text, fontWeight = FontWeight.Medium)
-            Text(hint, fontSize = 12.sp, color = p.text3)
+            Text(title, fontSize = 16.sp, color = p.text, maxLines = 1)
+            Text(hint, fontSize = 13.sp, color = p.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        CatBadge("$count", if (enabled) CatTone.GREEN else CatTone.NEUTRAL)
+        CatSwitch(checked = enabled, onCheckedChange = onToggle)
     }
 }
 
 @Composable
-private fun ChipSection(
-    enterIndex: Int,
+private fun KeywordGroup(
     title: String,
     hint: String,
     enabled: Boolean,
@@ -289,57 +202,135 @@ private fun ChipSection(
     val spec = LocalSpec.current
     var input by remember { mutableStateOf("") }
 
-    CatCard(
-        Modifier
-            .fillMaxWidth()
-            .bentoEnter(enterIndex),
-    ) {
-        SectionHead(title, hint, enabled, items.size, onToggle)
-
-        if (items.isNotEmpty()) {
+    CatGroup(plain = true) {
+        SwitchHeader(title, hint, enabled, onToggle)
+        items.forEach { kw ->
+            CatDivider()
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = spec.minTouch.dp)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .heightIn(min = spec.rowHeight.dp)
+                    .padding(horizontal = spec.rowPadding.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items.forEach { kw ->
-                    // 点标签即删除：整枚标签都是命中区，玻璃底给足对比
-                    CatBadge(
-                        text = kw,
-                        tone = if (enabled) CatTone.PRIMARY else CatTone.NEUTRAL,
-                        modifier = Modifier.catTap(onClick = { onRemove(kw) }, shape = catBadgeShape()),
-                    )
-                }
+                Text(
+                    kw,
+                    modifier = Modifier.weight(1f),
+                    fontSize = 16.sp,
+                    color = p.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                CatTextAction("删除", danger = true, onClick = { onRemove(kw) })
             }
-            Text("点标签可删除", fontSize = 12.sp, color = p.text3)
         }
-
+        CatDivider()
         Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = spec.rowHeight.dp)
+                .padding(start = spec.rowPadding.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CatField(
-                input,
-                { input = it },
-                "输入关键字，逗号分隔可批量添加",
+            BasicTextField(
+                value = input,
+                onValueChange = { input = it },
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 16.sp, color = p.text),
+                cursorBrush = SolidColor(p.primary),
                 modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (input.isEmpty()) {
+                            Text("输入关键字，逗号分隔", fontSize = 14.sp, color = p.text3, maxLines = 1)
+                        }
+                        inner()
+                    }
+                },
             )
-            CatButton(
-                "添加",
+            CatTextAction(
+                text = "添加",
+                enabled = input.isNotBlank(),
                 onClick = {
                     onAdd(input.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() })
                     input = ""
                 },
-                variant = CatButtonVariant.GHOST,
-                icon = Icons.Filled.Add,
-                small = true,
-                enabled = input.isNotBlank(),
             )
         }
     }
+}
+
+@Composable
+private fun DedupSection(cfg: FilterConfig, vm: FiltersModel) {
+    val p = LocalPalette.current
+    val spec = LocalSpec.current
+    CatGroup(plain = true) {
+        SwitchHeader(
+            title = "文件名去重",
+            hint = "按顺序应用正则替换",
+            enabled = cfg.filenameDedup.enabled,
+            onToggle = { vm.config.value = cfg.copy(filenameDedup = cfg.filenameDedup.copy(enabled = it)) },
+        )
+    }
+    cfg.filenameDedup.rules.forEachIndexed { index, rule ->
+        CatGroup(plain = true) {
+            CatFormCell(
+                label = "查找",
+                value = rule.pattern,
+                onValueChange = { v -> setRule(vm, cfg, index) { it.copy(pattern = v) } },
+                placeholder = "正则表达式",
+            )
+            CatDivider()
+            CatFormCell(
+                label = "替换为",
+                value = rule.replacement,
+                onValueChange = { v -> setRule(vm, cfg, index) { it.copy(replacement = v) } },
+                placeholder = "留空表示删除匹配",
+            )
+            CatDivider()
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = spec.rowHeight.dp)
+                    .catPressable(onClick = {
+                        vm.config.value = cfg.copy(
+                            filenameDedup = cfg.filenameDedup.copy(
+                                rules = cfg.filenameDedup.rules.toMutableList().also { it.removeAt(index) },
+                            ),
+                        )
+                    }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("删除这条规则", fontSize = 16.sp, color = p.danger)
+            }
+        }
+    }
+    CatGroup(plain = true) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = spec.rowHeight.dp)
+                .catPressable(onClick = {
+                    vm.config.value = cfg.copy(
+                        filenameDedup = cfg.filenameDedup.copy(rules = cfg.filenameDedup.rules + DedupRule()),
+                    )
+                }),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("添加规则", fontSize = 17.sp, color = p.primary)
+        }
+    }
+}
+
+private fun setRule(
+    vm: FiltersModel,
+    cfg: FilterConfig,
+    index: Int,
+    edit: (DedupRule) -> DedupRule,
+) {
+    val rules = cfg.filenameDedup.rules.toMutableList()
+    rules[index] = edit(rules[index])
+    vm.config.value = cfg.copy(filenameDedup = cfg.filenameDedup.copy(rules = rules))
 }

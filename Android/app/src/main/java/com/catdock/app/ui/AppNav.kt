@@ -1,5 +1,6 @@
 package com.catdock.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -17,11 +18,11 @@ import androidx.navigation.compose.rememberNavController
 import com.catdock.app.data.AppRepository
 import com.catdock.app.data.Session
 import com.catdock.app.data.SessionStore
-import com.catdock.app.ui.components.BentoBackdrop
 import com.catdock.app.ui.login.AccountPickerScreen
 import com.catdock.app.ui.login.LoginScreen
 import com.catdock.app.ui.main.MainScreen
 import com.catdock.app.ui.player.PlayerScreen
+import com.catdock.app.ui.theme.LocalPalette
 import kotlinx.coroutines.launch
 
 /**
@@ -80,7 +81,7 @@ fun AppNav(session: Session, repository: AppRepository, sessionStore: SessionSto
 
     val route = startRoute
     if (route == null) {
-        Box(Modifier.fillMaxSize()) { BentoBackdrop() }
+        Box(Modifier.fillMaxSize().background(LocalPalette.current.bg))
         return
     }
 
@@ -110,7 +111,6 @@ fun AppNav(session: Session, repository: AppRepository, sessionStore: SessionSto
                 sessionStore = sessionStore,
                 blankForm = blankLoginForm,
                 showBack = loginSource.isNotEmpty(),
-                backLabel = if (loginSource == "accounts") "返回账号列表" else "返回",
                 onBack = { nav.popBackStack() },
                 onLoggedIn = { enterMain() },
             )

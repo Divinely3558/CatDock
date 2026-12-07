@@ -270,15 +270,15 @@ adb logcat -d | grep -iE "START u0|cmp=" | tail -5
 
 | 包 | 版本 | 作用 |
 | --- | --- | --- |
-| `catdock-v1.3.0-release.apk` | 1.3.0 | CatDock 主包，仅用于正常播放/任务管理；已移除 `catdock://` 接收 |
-| `catdock-1dm-bridge-v1.2-release.apk` | 1.2 | 桥接包，包名冒充 1DM+，自行登录并投递，**不需要 CatDock 在前台或后台** |
+| `catdock-v1.4.2-release.apk` | 1.4.2 | CatDock 主包，用于播放、任务管理、新建下载任务；已移除 `catdock://` 接收 |
+| `catdock-1dm-bridge-v1.4-release.apk` | 1.4 | 桥接包，包名冒充 1DM+，自行登录并投递，**不需要 CatDock 在前台或后台** |
 
 ### 10.2 安装顺序
 
-1. 安装主包：`adb install -r --user 0 catdock-v1.3.0-release.apk`（仅日常使用需要，与桥接无依赖）。
+1. 安装主包：`adb install -r --user 0 catdock-v1.4.2-release.apk`（仅日常使用需要，与桥接无依赖）。
 2. 卸载真实 1DM+（同包名不能共存）：
    `adb uninstall --user 0 idm.internet.download.manager.plus`
-3. 安装桥接：`adb install --user 0 catdock-1dm-bridge-v1.2-release.apk`
+3. 安装桥接：`adb install --user 0 catdock-1dm-bridge-v1.4-release.apk`
 4. 桥接无桌面图标，装完即生效，不用打开。
 
 ### 10.3 首次配置
@@ -287,7 +287,7 @@ adb logcat -d | grep -iE "START u0|cmp=" | tail -5
 
 | 字段 | 说明 |
 | --- | --- |
-| 服务器地址 | 形如 `http://192.168.1.2:5010/前缀`，与 CatDock 登录页一致 |
+| 服务器地址 | 形如 `http://192.168.1.2:5010/前缀`，与 CatDock 登录页一致；也可直接粘贴登录页地址（`.../login.html`、`user.html`、`admin.html`），会自动截断到前缀 |
 | 访问密钥 | AUTH_KEY |
 | 用户名 / 密码 | CatDock 下载账号 |
 | 信任自签名证书 | 使用自签 HTTPS 时勾选 |
