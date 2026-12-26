@@ -16,13 +16,18 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.catdock.app.data.AppRepository
+import com.catdock.app.data.ReleaseSource
 import com.catdock.app.data.Session
 import com.catdock.app.data.SessionStore
+import com.catdock.app.data.UpdateChecker
+import com.catdock.app.data.UpdateResult
 import com.catdock.app.ui.login.AccountPickerScreen
 import com.catdock.app.ui.login.LoginScreen
 import com.catdock.app.ui.main.MainScreen
 import com.catdock.app.ui.player.PlayerScreen
+import com.catdock.app.ui.profile.ReleaseNotesDialog
 import com.catdock.app.ui.theme.LocalPalette
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -51,6 +56,21 @@ fun AppNav(session: Session, repository: AppRepository, sessionStore: SessionSto
             current.isLoggedIn -> "main"
             sessionStore.currentAccounts().isNotEmpty() -> "accounts"
             else -> "login"
+        }
+    }
+
+    // 启动自动更新检查放在导航层：未登录也要能更新，弹窗盖在登录/账号选择/主界面之上
+    var releaseNotesSources by remember { mutableStateOf<List<ReleaseSource>?>(null) }
+    LaunchedEffect(Unit) {
+        val settings = sessionStore.settings.first()
+        if (!settings.updatePromptEnabled) return@LaunchedEffect
+        val result = UpdateChecker().check()
+        if (result is UpdateResult.Available) {
+            val newest = UpdateChecker.normalizeTag(result.sources.first().tagName)
+            // 用户已「忽略该版本」时启动不再打扰，手动检查仍可看到
+            if (newest != settings.ignoredUpdateVersion) {
+                releaseNotesSources = result.sources
+            }
         }
     }
 
@@ -145,6 +165,20 @@ fun AppNav(session: Session, repository: AppRepository, sessionStore: SessionSto
                 onAuthExpired = { onAuthExpired(it) },
             )
         }
+    }
+
+    // 更新弹窗在导航之外：Dialog 独立窗口，未登录时也盖在登录页/账号选择页之上
+    releaseNotesSources?.let { sources ->
+        ReleaseNotesDialog(
+            sources = sources,
+            dismissLabel = "忽略该版本",
+            onDismiss = {
+                releaseNotesSources = null
+                // 记住该版本：下次启动不再自动弹，其他新版本仍会提示
+                val version = sources.firstOrNull()?.tagName?.let { UpdateChecker.normalizeTag(it) }
+                scope.launch { sessionStore.setIgnoredUpdateVersion(version) }
+            },
+        )
     }
 
     // 当前账号被删除（注销 / 「我的」里移除）后会话清空：主界面没有可用身份，回账号列表

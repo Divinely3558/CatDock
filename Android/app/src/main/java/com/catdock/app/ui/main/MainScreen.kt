@@ -29,11 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.catdock.app.data.AppRepository
-import com.catdock.app.data.ReleaseSource
 import com.catdock.app.data.Session
 import com.catdock.app.data.SessionStore
-import com.catdock.app.data.UpdateChecker
-import com.catdock.app.data.UpdateResult
 import com.catdock.app.ui.ScreenModel
 import com.catdock.app.ui.chat.ChatModel
 import com.catdock.app.ui.chat.ChatScreen
@@ -43,7 +40,6 @@ import com.catdock.app.ui.components.HealthState
 import com.catdock.app.ui.components.rememberSystemNavBarBottom
 import com.catdock.app.ui.ops.OpsScreen
 import com.catdock.app.ui.profile.ProfileScreen
-import com.catdock.app.ui.profile.ReleaseNotesDialog
 import com.catdock.app.ui.rememberScreenModel
 import com.catdock.app.ui.tasks.TasksModel
 import com.catdock.app.ui.tasks.TasksScreen
@@ -52,7 +48,6 @@ import com.catdock.app.ui.theme.LocalSpec
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -130,23 +125,7 @@ fun MainScreen(
     LaunchedEffect(session.accountKey) {
         chatSeen = sessionStore.chatSeenFor(session.accountKey)
     }
-
-    // 启动自动更新检查：全局开关开启且不在「我的」页（避免与关于弹窗叠加）时才弹
-    val updateChecker = remember { UpdateChecker() }
-    var releaseNotesSources by remember { mutableStateOf<List<ReleaseSource>?>(null) }
-    LaunchedEffect(session.accountKey) {
-        val settings = sessionStore.settings.first()
-        if (!settings.updatePromptEnabled) return@LaunchedEffect
-        val result = updateChecker.check()
-        // 直接展示更新说明弹窗，不再先弹「发现新版本」提示
-        if (result is UpdateResult.Available && tab != 2) {
-            val newest = UpdateChecker.normalizeTag(result.sources.first().tagName)
-            // 用户已「忽略该版本」时启动不再打扰，手动检查仍可看到
-            if (newest != settings.ignoredUpdateVersion) {
-                releaseNotesSources = result.sources
-            }
-        }
-    }
+    // 启动自动更新检查已上移到 AppNav：未登录也要能更新，且弹窗层级高于登录页
 
     val imeVisible = WindowInsets.isImeVisible
     val navBottom = rememberSystemNavBarBottom()
@@ -190,19 +169,6 @@ fun MainScreen(
                 onSelect = { tab = it },
                 dotIndices = if (chatLast > chatSeen) setOf(1) else emptySet(),
                 modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-
-        releaseNotesSources?.let { sources ->
-            ReleaseNotesDialog(
-                sources = sources,
-                dismissLabel = "忽略该版本",
-                onDismiss = {
-                    releaseNotesSources = null
-                    // 记住该版本：下次启动不再自动弹，其他新版本仍会提示
-                    val version = sources.firstOrNull()?.tagName?.let { UpdateChecker.normalizeTag(it) }
-                    uiScope.launch { sessionStore.setIgnoredUpdateVersion(version) }
-                },
             )
         }
     }
