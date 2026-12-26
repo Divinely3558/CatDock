@@ -3,6 +3,8 @@ package com.catdock.app.ui.profile
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -38,6 +41,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.catdock.app.BuildConfig
@@ -53,8 +57,9 @@ import com.catdock.app.ui.theme.LocalSpec
 import kotlinx.coroutines.launch
 
 /**
- * 「关于」卡片：展示当前版本与 GitHub 地址，并检查 GitHub Release 更新。
- * 更新包通过 Releases 页面分发（浏览器打开），不在应用内下载安装 APK。
+ * 「关于」卡片：展示双平台项目地址，并同时检查 Gitee / GitHub Release 更新。
+ * 发现新版本后可在两个下载源之间切换，「下载 APK」通过系统浏览器打开安装包直链；
+ * 不在应用内下载安装，故无需「安装未知应用」权限。
  */
 @Composable
 fun AboutDialog(onDismiss: () -> Unit) {
@@ -67,7 +72,9 @@ fun AboutDialog(onDismiss: () -> Unit) {
 
     var checking by remember { mutableStateOf(true) }
     var result by remember { mutableStateOf<UpdateResult?>(null) }
-    var copied by remember { mutableStateOf(false) }
+    var copiedUrl by remember { mutableStateOf<String?>(null) }
+    // 选中的下载源平台名；结果返回后默认取排序第一（同版本 Gitee 优先）
+    var selectedPlatform by remember { mutableStateOf<String?>(null) }
 
     fun openUrl(url: String) {
         runCatching {
@@ -75,10 +82,16 @@ fun AboutDialog(onDismiss: () -> Unit) {
         }
     }
 
+    fun copyUrl(url: String) {
+        clipboard.setText(AnnotatedString(url))
+        copiedUrl = url
+    }
+
     fun check() {
         checking = true
         scope.launch {
             result = checker.check()
+            selectedPlatform = null
             checking = false
         }
     }
@@ -105,7 +118,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
 
             Spacer(Modifier.height(16.dp))
 
-            // GitHub 地址小块
+            // 双平台项目地址
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -113,28 +126,23 @@ fun AboutDialog(onDismiss: () -> Unit) {
                     .background(p.bg)
                     .padding(14.dp),
             ) {
-                Text("GitHub 项目地址", fontSize = 12.sp, color = p.text3)
-                Spacer(Modifier.height(4.dp))
-                SelectionContainer {
-                    Text(
-                        UpdateChecker.REPO_URL,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        color = p.primary,
-                    )
-                }
+                Text("项目地址（Gitee / GitHub 同步）", fontSize = 12.sp, color = p.text3)
                 Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CatTextAction(
-                        text = if (copied) "已复制" else "复制地址",
-                        onClick = {
-                            clipboard.setText(AnnotatedString(UpdateChecker.REPO_URL))
-                            copied = true
-                        },
-                    )
-                    Spacer(Modifier.weight(1f))
-                    CatTextAction(text = "打开项目", onClick = { openUrl(UpdateChecker.REPO_URL) })
-                }
+                ProjectAddressRow(
+                    label = "Gitee",
+                    url = UpdateChecker.GITEE_URL,
+                    copied = copiedUrl == UpdateChecker.GITEE_URL,
+                    onCopy = { copyUrl(UpdateChecker.GITEE_URL) },
+                    onOpen = { openUrl(UpdateChecker.GITEE_URL) },
+                )
+                Spacer(Modifier.height(8.dp))
+                ProjectAddressRow(
+                    label = "GitHub",
+                    url = UpdateChecker.GITHUB_URL,
+                    copied = copiedUrl == UpdateChecker.GITHUB_URL,
+                    onCopy = { copyUrl(UpdateChecker.GITHUB_URL) },
+                    onOpen = { openUrl(UpdateChecker.GITHUB_URL) },
+                )
             }
 
             Spacer(Modifier.height(14.dp))
@@ -152,20 +160,35 @@ fun AboutDialog(onDismiss: () -> Unit) {
                         color = p.primary,
                     )
                     Spacer(Modifier.size(10.dp))
-                    Text("正在检查更新…", fontSize = 14.sp, color = p.text2)
+                    Text("正在检查 Gitee / GitHub 更新…", fontSize = 14.sp, color = p.text2)
                 }
 
                 result is UpdateResult.Available -> {
-                    val release = (result as UpdateResult.Available).release
+                    val sources = (result as UpdateResult.Available).sources
+                    val selected = sources.firstOrNull { it.platform == selectedPlatform }
+                        ?: sources.first()
                     Column(Modifier.fillMaxWidth()) {
                         Text(
-                            "发现新版本 ${release.tagName.removePrefix("v")}",
+                            "发现新版本 ${selected.tagName.removePrefix("v")}",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium,
                             color = p.primary,
                         )
-                        if (release.body.isNotBlank()) {
-                            Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(10.dp))
+                        // 下载源切换：两个平台都有时才显示
+                        if (sources.size > 1) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                sources.forEach { source ->
+                                    SourceChip(
+                                        label = source.platform,
+                                        selected = source.platform == selected.platform,
+                                        onClick = { selectedPlatform = source.platform },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        if (selected.body.isNotBlank()) {
                             Column(
                                 Modifier
                                     .fillMaxWidth()
@@ -176,18 +199,38 @@ fun AboutDialog(onDismiss: () -> Unit) {
                                     .padding(12.dp),
                             ) {
                                 Text(
-                                    release.body,
+                                    selected.body,
                                     fontSize = 13.sp,
                                     lineHeight = 19.sp,
                                     color = p.text2,
                                 )
                             }
+                            Spacer(Modifier.height(12.dp))
                         }
-                        Spacer(Modifier.height(12.dp))
                         CatPrimaryButton(
-                            text = "前往下载",
-                            onClick = { openUrl(release.htmlUrl) },
+                            text = "下载 APK（${selected.platform}）",
+                            onClick = { openUrl(selected.apkUrl ?: selected.pageUrl) },
                         )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "将通过浏览器下载安装包，完成后点击安装；首次安装需允许「未知应用」",
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            color = p.text3,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CatTextAction(
+                                text = "打开发行页（${selected.platform}）",
+                                onClick = { openUrl(selected.pageUrl) },
+                            )
+                        }
                     }
                 }
 
@@ -199,7 +242,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
                     Icon(Icons.Filled.Check, contentDescription = null, tint = p.primary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        "已是最新版本" +
+                        "Gitee / GitHub 均为最新" +
                             ((result as UpdateResult.Latest).version.takeIf { it.isNotBlank() }
                                 ?.let { "（v$it）" } ?: ""),
                         fontSize = 14.sp,
@@ -212,13 +255,16 @@ fun AboutDialog(onDismiss: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        "GitHub 上暂无正式发行版，可前往 Releases 查看",
+                        "两个平台暂无正式发行版，可前往 Releases 查看",
                         fontSize = 13.sp,
                         color = p.text2,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(8.dp))
-                    CatTextAction(text = "打开 Releases", onClick = { openUrl(UpdateChecker.RELEASES_URL) })
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        CatTextAction(text = "Gitee", onClick = { openUrl(UpdateChecker.GITEE_URL) })
+                        CatTextAction(text = "GitHub", onClick = { openUrl(UpdateChecker.GITHUB_URL) })
+                    }
                 }
 
                 result is UpdateResult.Failed -> Column(
@@ -232,10 +278,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(6.dp))
-                    CatTextAction(
-                        text = "重试",
-                        onClick = { check() },
-                    )
+                    CatTextAction(text = "重试", onClick = { check() })
                 }
 
                 else -> Unit
@@ -253,5 +296,66 @@ fun AboutDialog(onDismiss: () -> Unit) {
             }
         }
         CatDialogActions(confirmText = "关闭", onConfirm = onDismiss, dismissText = null)
+    }
+}
+
+/** 项目地址行：平台名 + 可选中复制的链接 + 复制/打开操作。 */
+@Composable
+private fun ProjectAddressRow(
+    label: String,
+    url: String,
+    copied: Boolean,
+    onCopy: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    val p = LocalPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            fontSize = 12.sp,
+            color = p.text3,
+            modifier = Modifier.width(44.dp),
+        )
+        SelectionContainer(Modifier.weight(1f)) {
+            Text(
+                url,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = p.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        CatTextAction(text = if (copied) "已复制" else "复制", onClick = onCopy)
+        Spacer(Modifier.width(4.dp))
+        CatTextAction(text = "打开", onClick = onOpen)
+    }
+}
+
+/** 下载源切换小胶囊。 */
+@Composable
+private fun SourceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val p = LocalPalette.current
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) p.primary else p.bg)
+            .then(
+                if (selected) Modifier
+                else Modifier.border(1.dp, p.hairline, RoundedCornerShape(999.dp)),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+    ) {
+        Text(
+            label,
+            fontSize = 12.sp,
+            color = if (selected) p.onPrimary else p.text2,
+        )
     }
 }

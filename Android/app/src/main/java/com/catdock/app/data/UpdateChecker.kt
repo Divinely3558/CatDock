@@ -2,6 +2,7 @@ package com.catdock.app.data
 
 import com.catdock.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -11,89 +12,181 @@ import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /**
- * GitHub 发行版信息（只取更新检查需要的字段）。
+ * 单个发行平台的最新版本信息（Gitee / GitHub 共用结构）。
+ *
+ * @param apkUrl 主安装包（catdock-vX.Y.Z-release.apk）直链；
+ *   平台未提供资产时为 null，UI 回退打开发行页。
  */
-data class GithubRelease(
+data class ReleaseSource(
+    val platform: String,
     val tagName: String,
-    val htmlUrl: String,
+    val pageUrl: String,
+    val apkUrl: String?,
     val body: String,
-    val publishedAt: String,
 )
 
 /**
  * 更新检查结果。
- * · [UpdateResult.Latest] 已是最新
- * · [UpdateResult.Available] 有新版本
- * · [UpdateResult.NoRelease] 仓库还没有正式 Release（404）
- * · [UpdateResult.Failed] 网络 / 限流 / 解析失败，message 可直接展示
+ * · [UpdateResult.Latest] 双平台均无新版本
+ * · [UpdateResult.Available] 至少一个平台有新版本，[sources] 按版本从新到旧排列，
+ *   同版本时 Gitee 在前（国内下载更快）
+ * · [UpdateResult.NoRelease] 两个平台都还没有正式 Release
+ * · [UpdateResult.Failed] 双平台均网络/解析失败，message 可直接展示
  */
 sealed class UpdateResult {
     data class Latest(val version: String) : UpdateResult()
-    data class Available(val release: GithubRelease) : UpdateResult()
-    data class NoRelease(val repoUrl: String) : UpdateResult()
+    data class Available(val sources: List<ReleaseSource>) : UpdateResult()
+    data class NoRelease(val urls: List<String>) : UpdateResult()
     data class Failed(val message: String) : UpdateResult()
 }
 
 /**
- * 通过 GitHub 公开 Release API 检查更新，无需令牌（未认证限流 60 次/小时/IP）。
+ * 双平台更新检查：Gitee（国内优先）与 GitHub 公开 Release API 并行查询，
+ * 均无需令牌。任一源可用即给出结果；版本比较复用 [isNewer]。
  *
- * 只做版本发现与跳转，不做应用内 APK 下载安装：安装包通过 GitHub Releases 页面分发，
- * 浏览器打开后由用户确认下载，避免申请「安装未知应用」权限与维护 APK 安装链路。
+ * 下载采用浏览器/系统下载器打开 APK 直链（ACTION_VIEW），不在应用内安装，
+ * 因此无需「安装未知应用」权限与 FileProvider 安装链路。
  */
 class UpdateChecker {
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
         .build()
 
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun check(): UpdateResult = withContext(Dispatchers.IO) {
-        runCatching {
+        val gitee = async { fetch(SourceSpec.GITEE) }
+        val github = async { fetch(SourceSpec.GITHUB) }
+        val outcomes = listOf(gitee.await(), github.await())
+
+        val ready = outcomes.mapNotNull { it.release }
+        if (ready.isEmpty()) {
+            return@withContext if (outcomes.all { it.notFound }) {
+                UpdateResult.NoRelease(listOf(GITEE_URL, GITHUB_URL))
+            } else {
+                val reasons = outcomes.mapNotNull { it.error }.distinct()
+                UpdateResult.Failed(
+                    "暂时无法连接更新服务器（${reasons.joinToString("；").ifBlank { "未知错误" }}），请稍后重试",
+                )
+            }
+        }
+
+        val newestTag = ready.maxByOrNull { compareVersions(it.tagName, BuildConfig.VERSION_NAME) }!!.tagName
+        val hasUpdate = ready.any { isNewer(it.tagName, BuildConfig.VERSION_NAME) }
+        if (!hasUpdate) {
+            UpdateResult.Latest(normalize(newestTag))
+        } else {
+            // 版本新的在前；同版本 Gitee 优先，便于国内用户选择
+            val sorted = ready.sortedWith { a, b ->
+                val byVersion = compareVersions(b.tagName, a.tagName)
+                if (byVersion != 0) {
+                    byVersion
+                } else {
+                    when {
+                        a.platform == PLATFORM_GITEE && b.platform != PLATFORM_GITEE -> -1
+                        b.platform == PLATFORM_GITEE && a.platform != PLATFORM_GITEE -> 1
+                        else -> 0
+                    }
+                }
+            }
+            UpdateResult.Available(sorted)
+        }
+    }
+
+    /** 拉取单个平台的 latest release；404 视为「暂无发行版」，其余失败记录原因。 */
+    private fun fetch(spec: SourceSpec): FetchOutcome {
+        return runCatching {
             val request = Request.Builder()
-                .url(RELEASE_API)
-                .header("Accept", "application/vnd.github+json")
+                .url(spec.apiUrl)
+                .header("Accept", "application/json")
                 .header("User-Agent", "CatDock-Android")
                 .build()
             client.newCall(request).execute().use { resp ->
                 when (resp.code) {
-                    404 -> return@use UpdateResult.NoRelease(REPO_URL)
-                    403 -> return@use UpdateResult.Failed("GitHub 访问受限（可能触发匿名限流），请稍后再试")
-                    !in 200..299 -> return@use UpdateResult.Failed("GitHub 返回 ${resp.code}")
+                    404 -> return@use FetchOutcome.notFound()
+                    403 -> return@use FetchOutcome.error("${spec.platform} 访问受限（可能触发限流）")
+                    !in 200..299 -> return@use FetchOutcome.error("${spec.platform} 返回 ${resp.code}")
                 }
                 val raw = resp.body?.string().orEmpty()
-                val dto = json.decodeFromString(GithubReleaseDto.serializer(), raw)
-                val release = GithubRelease(
-                    tagName = dto.tagName,
-                    htmlUrl = dto.htmlUrl.ifBlank { RELEASES_URL },
-                    body = dto.body.trim(),
-                    publishedAt = dto.publishedAt,
+                val dto = json.decodeFromString(ReleaseDto.serializer(), raw)
+                if (dto.tagName.isBlank()) return@use FetchOutcome.notFound()
+                FetchOutcome.ok(
+                    ReleaseSource(
+                        platform = spec.platform,
+                        tagName = dto.tagName,
+                        pageUrl = spec.pageUrl(dto.tagName),
+                        apkUrl = pickMainApk(dto.assets),
+                        body = dto.body.trim(),
+                    ),
                 )
-                if (isNewer(release.tagName, BuildConfig.VERSION_NAME)) {
-                    UpdateResult.Available(release)
-                } else {
-                    UpdateResult.Latest(normalize(release.tagName))
-                }
             }
         }.getOrElse { e ->
-            UpdateResult.Failed("网络异常：${e.message ?: "无法连接 GitHub"}")
+            FetchOutcome.error("${spec.platform} 网络异常：${e.message ?: "无法连接"}")
         }
     }
 
+    /** 只选主安装包 catdock-vX.Y.Z-release.apk，排除桥接包、源码 zip/tar.gz 与校验文件。 */
+    private fun pickMainApk(assets: List<AssetDto>): String? {
+        val mainApk = Regex("""catdock-v\d+\.\d+\.\d+[-\w.]*-release\.apk$""", RegexOption.IGNORE_CASE)
+        return assets.firstOrNull { asset ->
+            val name = asset.name.ifBlank { asset.url.substringAfterLast('/') }
+            mainApk.matches(name) && !name.contains("bridge", ignoreCase = true)
+        }?.url?.takeIf { it.isNotBlank() }
+    }
+
     @Serializable
-    private data class GithubReleaseDto(
+    private data class ReleaseDto(
         @SerialName("tag_name") val tagName: String = "",
         @SerialName("html_url") val htmlUrl: String = "",
         val body: String = "",
-        @SerialName("published_at") val publishedAt: String = "",
+        val assets: List<AssetDto> = emptyList(),
     )
 
+    @Serializable
+    private data class AssetDto(
+        val name: String = "",
+        @SerialName("browser_download_url") val url: String = "",
+    )
+
+    private data class FetchOutcome(
+        val release: ReleaseSource?,
+        val notFound: Boolean,
+        val error: String?,
+    ) {
+        companion object {
+            fun ok(release: ReleaseSource) = FetchOutcome(release, false, null)
+            fun notFound() = FetchOutcome(null, true, null)
+            fun error(message: String) = FetchOutcome(null, false, message)
+        }
+    }
+
+    private data class SourceSpec(
+        val platform: String,
+        val apiUrl: String,
+        val pageUrl: (String) -> String,
+    ) {
+        companion object {
+            val GITEE = SourceSpec(
+                PLATFORM_GITEE,
+                "https://gitee.com/api/v5/repos/Portly6152/catdock/releases/latest",
+                { tag -> "$GITEE_URL/releases/tag/$tag" },
+            )
+            val GITHUB = SourceSpec(
+                PLATFORM_GITHUB,
+                "https://api.github.com/repos/Divinely3558/CatDock/releases/latest",
+                { tag -> "$GITHUB_URL/releases/tag/$tag" },
+            )
+        }
+    }
+
     companion object {
-        const val REPO_URL = "https://github.com/Divinely3558/CatDock"
-        const val RELEASES_URL = "$REPO_URL/releases"
-        private const val RELEASE_API =
-            "https://api.github.com/repos/Divinely3558/CatDock/releases/latest"
+        const val PLATFORM_GITEE = "Gitee"
+        const val PLATFORM_GITHUB = "GitHub"
+
+        const val GITEE_URL = "https://gitee.com/Portly6152/catdock"
+        const val GITHUB_URL = "https://github.com/Divinely3558/CatDock"
 
         /** 去掉 v 前缀，取 X.Y.Z 主体；预发布标记（a/b/rc）单独比较 */
         private fun normalize(tag: String): String =
@@ -103,18 +196,21 @@ class UpdateChecker {
          * 版本比较：当前 App 版本是否低于 Release tag。
          * 支持 X.Y.Z 与常见预发布后缀（-a/-b/-rc 视为低于正式版）。
          */
-        fun isNewer(tag: String, current: String): Boolean {
+        fun isNewer(tag: String, current: String): Boolean = compareVersions(tag, current) > 0
+
+        /** 比较两个版本号，返回 -1/0/1；[tag] 与 [current] 都可带 v 前缀。 */
+        fun compareVersions(tag: String, current: String): Int {
             val latest = parse(tag)
             val cur = parse(current)
             val cmp = compareCore(latest.core, cur.core)
-            if (cmp != 0) return cmp > 0
+            if (cmp != 0) return cmp
             // 核心版本相同：预发布 < 正式 < post
             return when {
-                latest.pre != null && cur.pre == null -> false
-                latest.pre == null && cur.pre != null -> true
-                latest.pre != null && cur.pre != null -> latest.preNum > cur.preNum
-                latest.post != null && cur.post == null -> true
-                else -> false
+                latest.pre != null && cur.pre == null -> -1
+                latest.pre == null && cur.pre != null -> 1
+                latest.pre != null && cur.pre != null -> latest.preNum.compareTo(cur.preNum)
+                latest.post != null && cur.post == null -> 1
+                else -> 0
             }
         }
 
