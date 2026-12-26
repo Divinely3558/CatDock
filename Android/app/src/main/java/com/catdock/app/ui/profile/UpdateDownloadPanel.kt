@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.catdock.app.data.ApkInstaller
 import com.catdock.app.data.ReleaseSource
+import com.catdock.app.data.UpdateChecker
 import com.catdock.app.ui.components.CatPrimaryButton
 import com.catdock.app.ui.components.CatTextAction
 import com.catdock.app.ui.theme.LocalPalette
@@ -74,33 +75,61 @@ fun UpdateDownloadPanel(
     val scope = rememberCoroutineScope()
     val installer = remember { ApkInstaller(context.applicationContext) }
 
-    var selectedPlatform by remember { mutableStateOf<String?>(null) }
+    // 默认源按地区选：大陆 Gitee，港澳台与国外 GitHub；不可用时回落到第一个可用源
+    var selectedPlatform by remember {
+        mutableStateOf(
+            sources.firstOrNull { it.platform == UpdateChecker.preferredPlatform() }?.platform
+                ?: sources.first().platform,
+        )
+    }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     var pendingApk by remember { mutableStateOf<File?>(null) }
     var downloadState by remember { mutableStateOf<DownloadUiState>(DownloadUiState.Idle) }
+    // 主源失败自动换源时给用户一句说明
+    var srcNotice by remember { mutableStateOf<String?>(null) }
 
     val selected = sources.firstOrNull { it.platform == selectedPlatform } ?: sources.first()
     val running = downloadState is DownloadUiState.Running
 
     fun startDownload(source: ReleaseSource) {
         downloadJob?.cancel()
+        srcNotice = null
         downloadState = DownloadUiState.Running(ApkInstaller.Progress(0, -1))
         downloadJob = scope.launch {
-            val outcome = installer.downloadAndInstall(source) { progress ->
-                downloadState = DownloadUiState.Running(progress)
-            }
-            when (outcome) {
-                is ApkInstaller.Outcome.InstallerOpened -> {
-                    pendingApk = outcome.file
-                    downloadState = DownloadUiState.Done
+            var current = source
+            var canFallback = true
+            while (true) {
+                val outcome = installer.downloadAndInstall(current) { progress ->
+                    downloadState = DownloadUiState.Running(progress)
                 }
+                when (outcome) {
+                    is ApkInstaller.Outcome.InstallerOpened -> {
+                        pendingApk = outcome.file
+                        downloadState = DownloadUiState.Done
+                        return@launch
+                    }
 
-                is ApkInstaller.Outcome.NeedPermission -> {
-                    pendingApk = outcome.file
-                    downloadState = DownloadUiState.NeedPermission(outcome.settingsIntent)
+                    is ApkInstaller.Outcome.NeedPermission -> {
+                        pendingApk = outcome.file
+                        downloadState = DownloadUiState.NeedPermission(outcome.settingsIntent)
+                        return@launch
+                    }
+
+                    is ApkInstaller.Outcome.Failed -> {
+                        // 国内优先 Gitee、外网走 GitHub：当前源失败自动换另一个源再试一次
+                        val next = sources.firstOrNull { it.platform != current.platform }
+                        if (canFallback && next != null) {
+                            srcNotice = "${current.platform} 不可用，已自动切换 ${next.platform}"
+                            selectedPlatform = next.platform
+                            current = next
+                            canFallback = false
+                            downloadState = DownloadUiState.Running(ApkInstaller.Progress(0, -1))
+                        } else {
+                            downloadState = DownloadUiState.Failed(outcome.message)
+                            return@launch
+                        }
+                    }
                 }
-
-                is ApkInstaller.Outcome.Failed -> downloadState = DownloadUiState.Failed(outcome.message)
             }
         }
     }
@@ -195,6 +224,10 @@ fun UpdateDownloadPanel(
                             downloadState = DownloadUiState.Idle
                         },
                     )
+                }
+                srcNotice?.let { notice ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(notice, fontSize = 11.sp, color = p.text3)
                 }
             }
 

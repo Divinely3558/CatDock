@@ -81,15 +81,16 @@ class UpdateChecker {
         if (!hasUpdate) {
             UpdateResult.Latest(normalize(newestTag))
         } else {
-            // 版本新的在前；同版本 Gitee 优先，便于国内用户选择
+            // 版本新的在前；同版本时把本地区首选源（大陆 Gitee / 其他 GitHub）排在前面
+            val preferred = preferredPlatform()
             val sorted = ready.sortedWith { a, b ->
                 val byVersion = compareVersions(b.tagName, a.tagName)
                 if (byVersion != 0) {
                     byVersion
                 } else {
                     when {
-                        a.platform == PLATFORM_GITEE && b.platform != PLATFORM_GITEE -> -1
-                        b.platform == PLATFORM_GITEE && a.platform != PLATFORM_GITEE -> 1
+                        a.platform == preferred && b.platform != preferred -> -1
+                        b.platform == preferred && a.platform != preferred -> 1
                         else -> 0
                     }
                 }
@@ -209,6 +210,17 @@ class UpdateChecker {
     companion object {
         const val PLATFORM_GITEE = "Gitee"
         const val PLATFORM_GITHUB = "GitHub"
+
+        /**
+         * 默认下载源：大陆地区（Locale 国家码 CN）走 Gitee，港澳台与国外走 GitHub。
+         * 仅作为首选，下载失败时 UI 会自动切到另一个源重试。
+         */
+        fun preferredPlatform(): String =
+            if (java.util.Locale.getDefault().country.equals("CN", ignoreCase = true)) {
+                PLATFORM_GITEE
+            } else {
+                PLATFORM_GITHUB
+            }
 
         const val GITEE_URL = "https://gitee.com/Portly6152/catdock"
         const val GITHUB_URL = "https://github.com/Divinely3558/CatDock"
