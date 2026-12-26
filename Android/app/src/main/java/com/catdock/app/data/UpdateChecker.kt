@@ -16,12 +16,15 @@ import java.util.concurrent.TimeUnit
  *
  * @param apkUrl 主安装包（catdock-vX.Y.Z-release.apk）直链；
  *   平台未提供资产时为 null，UI 回退打开发行页。
+ * @param checksumUrl 同版本 SHA256SUMS 校验文件直链；平台未提供时为 null，
+ *   下载器回退按 APK 链接同目录推导。
  */
 data class ReleaseSource(
     val platform: String,
     val tagName: String,
     val pageUrl: String,
     val apkUrl: String?,
+    val checksumUrl: String?,
     val body: String,
 )
 
@@ -118,6 +121,7 @@ class UpdateChecker {
                         tagName = dto.tagName,
                         pageUrl = spec.pageUrl(dto.tagName),
                         apkUrl = pickMainApk(dto.assets),
+                        checksumUrl = pickChecksum(dto.assets, dto.tagName),
                         body = dto.body.trim(),
                     ),
                 )
@@ -134,6 +138,23 @@ class UpdateChecker {
             val name = asset.name.ifBlank { asset.url.substringAfterLast('/') }
             mainApk.matches(name) && !name.contains("bridge", ignoreCase = true)
         }?.url?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * 取 SHA256SUMS 校验文件直链：优先 `SHA256SUMS-<版本>.txt`，否则任意 SHA256SUMS 开头文件。
+     * 两平台的下载链接结构不同（Gitee 附件并非 releases/download 目录），必须从 assets 里取。
+     */
+    private fun pickChecksum(assets: List<AssetDto>, tagName: String): String? {
+        val version = normalize(tagName)
+        val exact = assets.firstOrNull { asset ->
+            val name = asset.name.ifBlank { asset.url.substringAfterLast('/') }
+            name.equals("SHA256SUMS-$version.txt", ignoreCase = true)
+        }
+        val matched = exact ?: assets.firstOrNull { asset ->
+            val name = asset.name.ifBlank { asset.url.substringAfterLast('/') }
+            name.startsWith("SHA256SUMS", ignoreCase = true) && name.endsWith(".txt", ignoreCase = true)
+        }
+        return matched?.url?.takeIf { it.isNotBlank() }
     }
 
     @Serializable

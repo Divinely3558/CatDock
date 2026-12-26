@@ -67,7 +67,6 @@ import com.catdock.app.ui.components.CatNavBar
 import com.catdock.app.ui.components.CatStatusBadge
 import com.catdock.app.ui.components.CatSectionHeader
 import com.catdock.app.ui.components.CatSkeleton
-import com.catdock.app.ui.components.CatSwitch
 import com.catdock.app.ui.components.CatTextAction
 import com.catdock.app.ui.components.catPressable
 import com.catdock.app.ui.filters.FiltersEditor
@@ -200,20 +199,7 @@ fun ProfileScreen(
                             title = "主题",
                             value = themeLabel(settings.themeMode),
                             chevron = true,
-                            showDivider = true,
                             onClick = { showTheme = true },
-                        )
-                        CatCell(
-                            title = "自动更新提示",
-                            subtitle = "启动时发现新版本主动弹窗；关闭后仍可在「关于」手动检查",
-                            trailing = {
-                                CatSwitch(
-                                    checked = settings.updatePromptEnabled,
-                                    onCheckedChange = { enabled ->
-                                        scope.launch { sessionStore.setUpdatePromptEnabled(enabled) }
-                                    },
-                                )
-                            },
                         )
                     }
 
@@ -377,7 +363,10 @@ fun ProfileScreen(
     }
 
     if (showAbout) {
-        AboutDialog(onDismiss = { showAbout = false })
+        AboutDialog(
+            sessionStore = sessionStore,
+            onDismiss = { showAbout = false },
+        )
     }
 
     if (showTheme) {

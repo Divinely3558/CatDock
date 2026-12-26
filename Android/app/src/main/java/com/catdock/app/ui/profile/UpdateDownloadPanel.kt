@@ -1,7 +1,6 @@
 package com.catdock.app.ui.profile
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,11 +56,14 @@ private sealed interface DownloadUiState {
 
 /**
  * 更新下载面板：双源切换 + 更新说明 + 应用内下载（SHA256 校验）+ 唤起安装。
- * 「关于」弹窗手动检查与启动时自动更新弹窗共用本组件。
+ * 「关于」弹窗手动检查与自动更新下载弹窗共用本组件。
+ *
+ * @param showNotes 是否内联展示更新说明长文；自动更新流程里说明单独占一个弹窗，此处传 false
  */
 @Composable
 fun UpdateDownloadPanel(
     sources: List<ReleaseSource>,
+    showNotes: Boolean = true,
 ) {
     val p = LocalPalette.current
     val spec = LocalSpec.current
@@ -76,10 +78,6 @@ fun UpdateDownloadPanel(
 
     val selected = sources.firstOrNull { it.platform == selectedPlatform } ?: sources.first()
     val running = downloadState is DownloadUiState.Running
-
-    fun openUrl(url: String) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-    }
 
     fun startDownload(source: ReleaseSource) {
         downloadJob?.cancel()
@@ -130,7 +128,7 @@ fun UpdateDownloadPanel(
             Spacer(Modifier.height(10.dp))
         }
 
-        if (selected.body.isNotBlank()) {
+        if (showNotes && selected.body.isNotBlank()) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -251,31 +249,10 @@ fun UpdateDownloadPanel(
 
             DownloadUiState.Idle -> {
                 CatPrimaryButton(
-                    text = "立即更新（${selected.platform}）",
+                    text = "立即更新",
                     onClick = { startDownload(selected) },
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "应用内下载并自动校验 SHA256，完成后唤起安装器；首次安装需在系统弹窗授权",
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    color = p.text3,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CatTextAction(
-                text = "打开发行页（${selected.platform}）",
-                onClick = { openUrl(selected.pageUrl) },
-            )
         }
     }
 }

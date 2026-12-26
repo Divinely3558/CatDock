@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -54,7 +55,9 @@ class ApkInstaller(private val context: Context) {
             ?: return@withContext Outcome.Failed("该平台未提供 APK 直链，请打开发行页下载")
 
         val version = source.tagName.removePrefix("v")
-        val sumsUrl = apkUrl.substringBeforeLast('/') + "/SHA256SUMS-$version.txt"
+        // 优先用发行版资产里的真实校验文件地址（Gitee 附件不在 releases/download 目录下）
+        val sumsUrl = source.checksumUrl?.takeIf { it.isNotBlank() }
+            ?: (apkUrl.substringBeforeLast('/') + "/SHA256SUMS-$version.txt")
         val updateDir = File(context.getExternalFilesDir(null) ?: context.filesDir, UPDATE_DIR)
         updateDir.mkdirs()
         val apk = File(updateDir, "catdock-v$version-release.apk")
@@ -103,15 +106,21 @@ class ApkInstaller(private val context: Context) {
         }
 
         // 2) 拉取校验文件并比对（SHA256SUMS 形如：<hash>  <filename>）
-        val expectedHash = fetchExpectedHash(sumsUrl, apk.name)
-        if (expectedHash.isNullOrBlank()) {
-            runCatching { apk.delete() }
-            return@withContext Outcome.Failed("无法获取 SHA256 校验文件，请稍后重试或改用发行页下载")
-        }
-        val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
-        if (!actualHash.equals(expectedHash, ignoreCase = true)) {
-            runCatching { apk.delete() }
-            return@withContext Outcome.Failed("SHA256 校验失败，安装包可能损坏或被篡改，已取消安装")
+        when (val checksum = fetchExpectedHash(sumsUrl, apk.name)) {
+            is Checksum.Failed -> {
+                runCatching { apk.delete() }
+                return@withContext Outcome.Failed(
+                    "无法获取 SHA256 校验文件（${checksum.reason}），请稍后重试或切换下载源",
+                )
+            }
+
+            is Checksum.Ok -> {
+                val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actualHash.equals(checksum.hash, ignoreCase = true)) {
+                    runCatching { apk.delete() }
+                    return@withContext Outcome.Failed("SHA256 校验失败，安装包可能损坏或被篡改，已取消安装")
+                }
+            }
         }
 
         // 3) 唤起安装器（可能需要未知来源授权）
@@ -148,24 +157,64 @@ class ApkInstaller(private val context: Context) {
         }
     }
 
-    private fun fetchExpectedHash(sumsUrl: String, apkName: String): String? = runCatching {
-        client.newCall(Request.Builder().url(sumsUrl).build()).execute().use { resp ->
-            if (!resp.isSuccessful) return@use null
-            val text = resp.body?.string().orEmpty()
-            text.lineSequence()
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .map { line ->
-                    val parts = line.split(Regex("\\s+"), limit = 2)
-                    val name = parts.getOrNull(1)?.trim()?.trim('*')
-                    if (name == apkName) parts[0].lowercase() else null
+    /** 校验文件获取结果：成功给出摘要，失败给出可展示的原因（如 Gitee 限流 429）。 */
+    private sealed interface Checksum {
+        data class Ok(val hash: String) : Checksum
+        data class Failed(val reason: String) : Checksum
+    }
+
+    /**
+     * 拉取 SHA256SUMS 并取出对应安装包的摘要。
+     * Gitee 对 releases 下载偶尔返回 429 限流，这里退避重试 3 次；
+     * 仍失败时把原因带回 UI，提示用户切换源或稍后重试。
+     */
+    private fun fetchExpectedHash(sumsUrl: String, apkName: String): Checksum {
+        var lastReason = "网络异常"
+        repeat(MAX_CHECKSUM_ATTEMPTS) { attempt ->
+            val outcome = runCatching {
+                client.newCall(Request.Builder().url(sumsUrl).build()).execute().use { resp ->
+                    if (resp.code == 429) {
+                        return@use Checksum.Failed("下载源限流 429")
+                    }
+                    if (!resp.isSuccessful) {
+                        return@use Checksum.Failed("HTTP ${resp.code}")
+                    }
+                    val text = resp.body?.string().orEmpty()
+                    val hash = text.lineSequence()
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .map { line ->
+                            val parts = line.split(Regex("\\s+"), limit = 2)
+                            val name = parts.getOrNull(1)?.trim()?.trim('*')
+                            if (name == apkName) parts[0].lowercase() else null
+                        }
+                        .filterNotNull()
+                        .firstOrNull()
+                    if (hash == null) {
+                        Log.w(TAG, "SHA256SUMS 未匹配 $apkName，内容=${text.take(200)}")
+                        Checksum.Failed("校验文件缺少该安装包的摘要")
+                    } else {
+                        Checksum.Ok(hash)
+                    }
                 }
-                .filterNotNull()
-                .firstOrNull()
+            }.getOrElse { e ->
+                Log.w(TAG, "SHA256SUMS 请求异常：$sumsUrl", e)
+                Checksum.Failed("网络异常：${e.message ?: "无法连接"}")
+            }
+            if (outcome is Checksum.Ok) return outcome
+            lastReason = (outcome as Checksum.Failed).reason
+            Log.w(TAG, "SHA256SUMS 第 ${attempt + 1} 次获取失败：$lastReason")
+            if (attempt < MAX_CHECKSUM_ATTEMPTS - 1) {
+                // 退避等待，避开限流窗口
+                Thread.sleep(800L * (attempt + 1))
+            }
         }
-    }.getOrNull()
+        return Checksum.Failed(lastReason)
+    }
 
     companion object {
         private const val UPDATE_DIR = "update"
+        private const val TAG = "CatDockApkInstaller"
+        private const val MAX_CHECKSUM_ATTEMPTS = 3
     }
 }

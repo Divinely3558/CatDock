@@ -26,8 +26,10 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val navAnimation: Boolean = true,
-    /** 启动时是否自动弹更新提示；用户在更新弹窗勾选「忽略更新」后置 false，全局关闭所有新版本提示 */
+    /** 启动时是否自动弹更新提示；用户在版本弹窗关掉后不再自动弹（可随时恢复） */
     val updatePromptEnabled: Boolean = true,
+    /** 用户点「忽略该版本」时记录的版本号（如 1.4.4）；命中该版本时启动不再自动弹 */
+    val ignoredUpdateVersion: String? = null,
 )
 
 /**
@@ -112,6 +114,7 @@ class SessionStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val NAV_ANIMATION = booleanPreferencesKey("nav_animation")
         val UPDATE_PROMPT_ENABLED = booleanPreferencesKey("update_prompt_enabled")
+        val IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -199,7 +202,16 @@ class SessionStore(private val context: Context) {
                 ?: ThemeMode.SYSTEM,
             navAnimation = p[Keys.NAV_ANIMATION] ?: true,
             updatePromptEnabled = p[Keys.UPDATE_PROMPT_ENABLED] ?: true,
+            ignoredUpdateVersion = p[Keys.IGNORED_UPDATE_VERSION],
         )
+    }
+
+    /** 记录被「忽略该版本」的版本号；传 null 清除忽略。 */
+    suspend fun setIgnoredUpdateVersion(version: String?) {
+        context.dataStore.edit { prefs ->
+            if (version.isNullOrBlank()) prefs.remove(Keys.IGNORED_UPDATE_VERSION)
+            else prefs[Keys.IGNORED_UPDATE_VERSION] = version
+        }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {

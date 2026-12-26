@@ -397,7 +397,7 @@ fun CatFormArea(
 
 // ---------- 弹窗 ----------
 
-/** 居中窄弹窗外框：最大 296dp、白底、12dp 圆角，无关闭叉号 */
+/** 居中弹窗外框：最大 296dp、主题底色、dialogRadius 圆角、发丝描边，无关闭叉号 */
 @Composable
 fun CatDialog(
     onDismiss: () -> Unit,
@@ -405,6 +405,7 @@ fun CatDialog(
 ) {
     val p = LocalPalette.current
     val spec = LocalSpec.current
+    val shape = catDialogShape()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -417,19 +418,51 @@ fun CatDialog(
                 Modifier
                     .widthIn(max = spec.dialogMaxWidth.dp)
                     .fillMaxWidth()
-                    .shadow(24.dp, catDialogShape(), ambientColor = p.cardShadow, spotColor = p.cardShadow)
-                    .clip(catDialogShape())
-                    .background(p.surface)
                     .then(
-                        if (p.isDark) Modifier.border(1.dp, p.hairline, catDialogShape()) else Modifier,
-                    ),
+                        if (p.isDark) Modifier
+                        else Modifier.shadow(20.dp, shape, ambientColor = p.cardShadow, spotColor = p.cardShadow),
+                    )
+                    .clip(shape)
+                    .background(p.surface)
+                    // 浅色/深色统一走发丝描边，与卡片分层方式一致
+                    .border(1.dp, p.hairline, shape),
                 content = content,
             )
         }
     }
 }
 
-/** 弹窗按钮区：上下发丝线，按钮高 50dp，左右均分、中间竖发丝线 */
+/** 弹窗按钮：胶囊底、主题色，主次分明 */
+@Composable
+private fun DialogActionPill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    bg: Color,
+    fg: Color,
+    borderColor: Color? = null,
+    enabled: Boolean = true,
+) {
+    val p = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val shape = CircleShape
+    val pressTint = if (p.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+    Box(
+        modifier
+            .height(44.dp)
+            .clip(shape)
+            .background(bg)
+            .then(if (borderColor != null) Modifier.border(1.dp, borderColor, shape) else Modifier)
+            .then(if (pressed && enabled) Modifier.background(pressTint, shape) else Modifier)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1)
+    }
+}
+
+/** 弹窗按钮区：左右两枚胶囊按钮，主按钮主题色、次按钮描边，与页面按钮同语言 */
 @Composable
 fun CatDialogActions(
     confirmText: String,
@@ -439,47 +472,49 @@ fun CatDialogActions(
     onDismiss: (() -> Unit)? = null,
     confirmEnabled: Boolean = true,
     danger: Boolean = false,
+    /** 单按钮弹窗（如「关闭」）用次按钮样式，避免和弹窗内的主操作按钮撞色 */
+    secondaryConfirm: Boolean = false,
 ) {
     val p = LocalPalette.current
-    val spec = LocalSpec.current
-    Column(modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(spec.hairline.dp).background(p.hairline))
-        Row(Modifier.fillMaxWidth().height(50.dp)) {
-            if (dismissText != null && onDismiss != null) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .catPressable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(dismissText, fontSize = 17.sp, color = p.text)
-                }
-                Box(Modifier.width(spec.hairline.dp).height(50.dp).background(p.hairline))
-            }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(50.dp)
-                    .catPressable(onClick = onConfirm, enabled = confirmEnabled),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    confirmText,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = when {
-                        !confirmEnabled -> p.text3
-                        danger -> p.danger
-                        else -> p.primary
-                    },
-                )
-            }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (dismissText != null && onDismiss != null) {
+            DialogActionPill(
+                text = dismissText,
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+                bg = p.bg,
+                fg = p.text,
+                borderColor = p.hairline,
+            )
         }
+        DialogActionPill(
+            text = confirmText,
+            onClick = onConfirm,
+            modifier = Modifier.weight(1f),
+            bg = when {
+                !confirmEnabled -> p.hairline
+                danger -> p.danger
+                secondaryConfirm -> p.bg
+                else -> p.primary
+            },
+            fg = when {
+                !confirmEnabled -> p.text3
+                secondaryConfirm && !danger -> p.text
+                else -> p.onPrimary
+            },
+            borderColor = if (secondaryConfirm && confirmEnabled) p.hairline else null,
+            enabled = confirmEnabled,
+        )
     }
 }
 
-/** 微信式确认弹窗：标题 + 一句说明 + 左右两个按钮 */
+/** 微信式确认弹窗：标题 + 一句说明 + 左右两个胶囊按钮 */
 @Composable
 fun CatAlertDialog(
     title: String,
@@ -493,7 +528,7 @@ fun CatAlertDialog(
     val p = LocalPalette.current
     CatDialog(onDismiss) {
         Column(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 20.dp),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = p.text, textAlign = TextAlign.Center)

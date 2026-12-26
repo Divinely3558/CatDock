@@ -42,8 +42,9 @@ import com.catdock.app.ui.components.CatTabBar
 import com.catdock.app.ui.components.HealthState
 import com.catdock.app.ui.components.rememberSystemNavBarBottom
 import com.catdock.app.ui.ops.OpsScreen
-import com.catdock.app.ui.profile.AutoUpdateDialog
 import com.catdock.app.ui.profile.ProfileScreen
+import com.catdock.app.ui.profile.ReleaseNotesDialog
+import com.catdock.app.ui.profile.UpdateDownloadDialog
 import com.catdock.app.ui.rememberScreenModel
 import com.catdock.app.ui.tasks.TasksModel
 import com.catdock.app.ui.tasks.TasksScreen
@@ -133,13 +134,19 @@ fun MainScreen(
 
     // 启动自动更新检查：全局开关开启且不在「我的」页（避免与关于弹窗叠加）时才弹
     val updateChecker = remember { UpdateChecker() }
-    var autoUpdateSources by remember { mutableStateOf<List<ReleaseSource>?>(null) }
+    var releaseNotesSources by remember { mutableStateOf<List<ReleaseSource>?>(null) }
+    var releaseDownloadSources by remember { mutableStateOf<List<ReleaseSource>?>(null) }
     LaunchedEffect(session.accountKey) {
-        val enabled = sessionStore.settings.first().updatePromptEnabled
-        if (!enabled) return@LaunchedEffect
+        val settings = sessionStore.settings.first()
+        if (!settings.updatePromptEnabled) return@LaunchedEffect
         val result = updateChecker.check()
+        // 直接展示更新说明弹窗，不再先弹「发现新版本」提示
         if (result is UpdateResult.Available && tab != 2) {
-            autoUpdateSources = result.sources
+            val newest = UpdateChecker.normalizeTag(result.sources.first().tagName)
+            // 用户已「忽略该版本」时启动不再打扰，手动检查仍可看到
+            if (newest != settings.ignoredUpdateVersion) {
+                releaseNotesSources = result.sources
+            }
         }
     }
 
@@ -188,13 +195,27 @@ fun MainScreen(
             )
         }
 
-        autoUpdateSources?.let { sources ->
-            AutoUpdateDialog(
+        releaseNotesSources?.let { sources ->
+            ReleaseNotesDialog(
                 sources = sources,
-                onIgnoreChange = { ignored ->
-                    uiScope.launch { sessionStore.setUpdatePromptEnabled(!ignored) }
+                dismissLabel = "忽略该版本",
+                onDownload = {
+                    releaseDownloadSources = sources
+                    releaseNotesSources = null
                 },
-                onLater = { autoUpdateSources = null },
+                onDismiss = {
+                    releaseNotesSources = null
+                    // 记住该版本：下次启动不再自动弹，其他新版本仍会提示
+                    val version = sources.firstOrNull()?.tagName?.let { UpdateChecker.normalizeTag(it) }
+                    uiScope.launch { sessionStore.setIgnoredUpdateVersion(version) }
+                },
+            )
+        }
+
+        releaseDownloadSources?.let { sources ->
+            UpdateDownloadDialog(
+                sources = sources,
+                onDismiss = { releaseDownloadSources = null },
             )
         }
     }
