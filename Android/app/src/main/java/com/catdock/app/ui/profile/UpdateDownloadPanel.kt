@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.catdock.app.data.ApkInstaller
 import com.catdock.app.data.ReleaseSource
-import com.catdock.app.data.UpdateChecker
 import com.catdock.app.ui.components.CatPrimaryButton
 import com.catdock.app.ui.components.CatTextAction
 import com.catdock.app.ui.theme.LocalPalette
@@ -75,13 +74,8 @@ fun UpdateDownloadPanel(
     val scope = rememberCoroutineScope()
     val installer = remember { ApkInstaller(context.applicationContext) }
 
-    // 默认源按地区选：大陆 Gitee，港澳台与国外 GitHub；不可用时回落到第一个可用源
-    var selectedPlatform by remember {
-        mutableStateOf(
-            sources.firstOrNull { it.platform == UpdateChecker.preferredPlatform() }?.platform
-                ?: sources.first().platform,
-        )
-    }
+    // 默认用第一个源（版本最新，同版本 Gitee 优先），可随时手动切换
+    var selectedPlatform by remember { mutableStateOf(sources.first().platform) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     var pendingApk by remember { mutableStateOf<File?>(null) }
     var downloadState by remember { mutableStateOf<DownloadUiState>(DownloadUiState.Idle) }
