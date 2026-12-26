@@ -148,6 +148,20 @@ class AppRepository(
 
     suspend fun serverConfig(): ServerConfig = call { config() }
 
+    /**
+     * 切号前验证：不切换激活账号，直接用指定账号保存的令牌请求一次任务列表。
+     * 令牌为空或 401/403 鉴权失败抛 [AuthExpiredException]；网络等其它异常原样抛出，
+     * 调用方据此区分「该静默重登/跳登录」与「网络问题，保留登录态」。
+     */
+    suspend fun verifyToken(acc: SavedAccount) {
+        val session = Session.from(acc)
+        if (!session.isLoggedIn) throw AuthExpiredException("登录已过期，请重新登录")
+        withContext(Dispatchers.IO) {
+            val resp = unwrap { apiClient.create(session).tasks() }
+            if (!resp.success) throw ApiException(resp.message ?: "验证失败")
+        }
+    }
+
     // ---------- 任务 ----------
 
     suspend fun tasks(): List<Task> = call { tasks() }

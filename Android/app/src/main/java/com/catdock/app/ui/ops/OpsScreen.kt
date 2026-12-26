@@ -53,6 +53,7 @@ import com.catdock.app.data.Session
 import com.catdock.app.ui.ScreenModel
 import com.catdock.app.ui.components.CatActionSheet
 import com.catdock.app.ui.components.CatAlertDialog
+import com.catdock.app.ui.components.CatCard
 import com.catdock.app.ui.components.CatCell
 import com.catdock.app.ui.components.CatDialog
 import com.catdock.app.ui.components.CatDialogActions
@@ -282,17 +283,27 @@ fun OpsScreen(repository: AppRepository, session: Session, onAuthExpired: (Strin
                 ) {
                     InlineMsg(error, notice)
                     CatSectionHeader("概览", modifier = Modifier.padding(top = 0.dp))
-                    CatGroup(plain = true) {
-                        Row(Modifier.fillMaxWidth().height(72.dp)) {
-                            StatCell("用户", users.size, Modifier.weight(1f))
-                            VLine()
-                            StatCell("正常", users.count { !it.disabled }, Modifier.weight(1f))
-                        }
-                        HLine()
-                        Row(Modifier.fillMaxWidth().height(72.dp)) {
-                            StatCell("已禁用", users.count { it.disabled }, Modifier.weight(1f))
-                            VLine()
-                            StatCell("IP 封禁", bans.size, Modifier.weight(1f))
+                    // 便当统计格：2×2 独立卡片
+                    val statItems = listOf(
+                        "用户" to users.size,
+                        "正常" to users.count { !it.disabled },
+                        "已禁用" to users.count { it.disabled },
+                        "IP 封禁" to bans.size,
+                    )
+                    Column(
+                        Modifier.padding(horizontal = spec.screenPadding.dp),
+                        verticalArrangement = Arrangement.spacedBy(spec.cardGap.dp),
+                    ) {
+                        statItems.chunked(2).forEach { rowItems ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(spec.cardGap.dp),
+                            ) {
+                                rowItems.forEach { (label, value) ->
+                                    StatTile(label, value, Modifier.weight(1f))
+                                }
+                                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
 
@@ -473,32 +484,20 @@ private fun InlineMsg(error: String?, notice: String?) {
     }
 }
 
+/** 便当统计卡：大数字 + 标签 */
 @Composable
-private fun VLine() {
+private fun StatTile(label: String, value: Int, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    val spec = LocalSpec.current
-    Box(Modifier.width(spec.hairline.dp).height(44.dp).background(p.hairline))
-}
-
-@Composable
-private fun HLine() {
-    val p = LocalPalette.current
-    val spec = LocalSpec.current
-    Box(Modifier.fillMaxWidth().height(spec.hairline.dp).background(p.hairline))
-}
-
-/** 统计格：22sp 数字 + 12sp 标签 */
-@Composable
-private fun StatCell(label: String, value: Int, modifier: Modifier = Modifier) {
-    val p = LocalPalette.current
-    Column(
-        modifier.height(72.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text("$value", style = catNumeric(22, p.text, FontWeight.Medium))
-        Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 12.sp, color = p.text2, maxLines = 1)
+    CatCard(modifier = modifier) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+        ) {
+            Text("$value", style = catNumeric(26, p.primary, FontWeight.Medium))
+            Spacer(Modifier.height(6.dp))
+            Text(label, fontSize = 13.sp, color = p.text2, maxLines = 1)
+        }
     }
 }
 

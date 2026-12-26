@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -43,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -61,12 +61,16 @@ import com.catdock.app.data.AuthExpiredException
 import com.catdock.app.data.DownloadReq
 import com.catdock.app.data.Task
 import com.catdock.app.ui.ScreenModel
+import com.catdock.app.ui.components.BadgeKind
 import com.catdock.app.ui.components.CatActionSheet
 import com.catdock.app.ui.components.CatAlertDialog
 import com.catdock.app.ui.components.CatBottomSheet
+import com.catdock.app.ui.components.CatCard
 import com.catdock.app.ui.components.CatCell
+import com.catdock.app.ui.components.CatStatusBadge
 import com.catdock.app.ui.components.CatDivider
 import com.catdock.app.ui.components.CatEmptyState
+import com.catdock.app.ui.components.CatErrorState
 import com.catdock.app.ui.components.CatFormArea
 import com.catdock.app.ui.components.CatFormCell
 import com.catdock.app.ui.components.CatGroup
@@ -108,6 +112,10 @@ class TasksModel(private val repo: AppRepository) : ScreenModel() {
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading
 
+    // 首次加载失败标记：展示错误占位 + 重试；轮询失败不置位，保留已有列表
+    private val _loadError = MutableStateFlow(false)
+    val loadError: StateFlow<Boolean> = _loadError
+
     private val _messages = MutableSharedFlow<CatToast>(extraBufferCapacity = 8)
     val messages: SharedFlow<CatToast> = _messages
 
@@ -135,13 +143,22 @@ class TasksModel(private val repo: AppRepository) : ScreenModel() {
         val firstAttempt = _loading.value
         try {
             _tasks.value = repo.tasks()
+            _loadError.value = false
         } catch (e: AuthExpiredException) {
             _authError.tryEmit(e.message ?: "登录已过期")
         } catch (e: Exception) {
             Log.w("CatdockNet", "tasks poll error: ${e.javaClass.simpleName}: ${e.message}")
+            if (firstAttempt) _loadError.value = true
         } finally {
             if (firstAttempt) _loading.value = false
         }
+    }
+
+    /** 错误占位的重试入口：重新进入加载态后拉取一次 */
+    fun retry() {
+        _loading.value = true
+        _loadError.value = false
+        scope.launch { refresh() }
     }
 
     fun op(action: String, id: String) {
@@ -210,6 +227,7 @@ fun TasksScreen(
     val spec = LocalSpec.current
     val tasks by vm.tasks.collectAsState()
     val loading by vm.loading.collectAsState()
+    val loadError by vm.loadError.collectAsState()
     val clipboard = LocalClipboardManager.current
     val toast = rememberCatToastState()
 
@@ -327,6 +345,18 @@ fun TasksScreen(
                         modifier = Modifier.padding(top = spec.groupGap.dp),
                     )
 
+                    loadError -> Box(
+                        Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CatErrorState(
+                            icon = Icons.Filled.Warning,
+                            text = "任务加载失败",
+                            hint = "请检查服务器连接后重试",
+                            onRetry = vm::retry,
+                        )
+                    }
+
                     tasks.isEmpty() -> Box(
                         Modifier.fillMaxSize().padding(horizontal = 24.dp),
                         contentAlignment = Alignment.Center,
@@ -340,15 +370,20 @@ fun TasksScreen(
 
                     else -> LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = spec.groupGap.dp, bottom = 12.dp),
+                        contentPadding = PaddingValues(
+                            start = spec.screenPadding.dp,
+                            end = spec.screenPadding.dp,
+                            top = 4.dp,
+                            bottom = 12.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(spec.cardGap.dp),
                     ) {
-                        itemsIndexed(tasks, key = { _, t -> t.id }) { index, task ->
-                            Column(Modifier.fillMaxWidth().background(p.surface)) {
-                                TaskRow(
-                                    task = task,
-                                    onOpen = { sheetTask = task },
-                                )
-                                if (index != tasks.lastIndex) CatDivider()
+                        itemsIndexed(tasks, key = { _, t -> t.id }) { _, task ->
+                            CatCard(
+                                onClick = { sheetTask = task },
+                                onLongClick = { sheetTask = task },
+                            ) {
+                                TaskRow(task = task)
                             }
                         }
                     }
@@ -357,7 +392,7 @@ fun TasksScreen(
         }
         FloatingActionButton(
             onClick = {
-                // 隐藏状态下轻点先把它完整露出来，再点一次才是打开面板
+                // 未隐藏：单击直接打开面板；吸边隐藏：第一下先把按钮完整滑出，再点一次才打开
                 if (snapSide == 0) newTaskOpen = true else revealFab(fromDrag = false)
             },
             modifier = Modifier
@@ -381,12 +416,13 @@ fun TasksScreen(
                     )
                 },
             containerColor = p.primary,
-            contentColor = Color.White,
+            contentColor = p.onPrimary,
             shape = CircleShape,
         ) {
             Icon(Icons.Filled.Add, contentDescription = "新建下载任务")
         }
-        // 隐藏时视觉只留一小截，但可抓取范围向屏幕内多给一块：拖一下或双击都能把它弄出来
+        // 隐藏时视觉只留一小截，但可点击/抓取范围向屏幕内多给一块：
+        // 单击先把按钮完整滑出（再点一次打开面板），拖动则先弹出再跟手
         if (snapSide != 0) {
             Box(
                 Modifier
@@ -416,7 +452,6 @@ fun TasksScreen(
                     .pointerInput(snapSide) {
                         detectTapGestures(
                             onTap = { revealFab(fromDrag = false) },
-                            onDoubleTap = { revealFab(fromDrag = false) },
                         )
                     },
             )
@@ -487,20 +522,22 @@ fun TasksScreen(
     }
 }
 
-/** 任务行：两行信息 + 可选 2dp 进度线，整行可点/长按 */
+/** 任务卡内容：标题 + 状态徽章，次行信息，可选圆角进度条；点击/长按由 CatCard 承接 */
 @Composable
-private fun TaskRow(task: Task, onOpen: () -> Unit) {
+private fun TaskRow(task: Task) {
     val p = LocalPalette.current
     val spec = LocalSpec.current
-    val statusColor = when (task.status) {
-        "running" -> p.primary
-        "failed" -> p.danger
-        else -> p.text2
-    }
     val statusText = if (task.status == "running" && task.stage == "muxing") {
         "合成中"
     } else {
         STATUS_LABEL[task.status] ?: task.status
+    }
+    val badgeKind = when (task.status) {
+        "running" -> BadgeKind.PRIMARY
+        "collecting" -> BadgeKind.WARNING
+        "failed" -> BadgeKind.DANGER
+        "done" -> BadgeKind.SUCCESS
+        else -> BadgeKind.NEUTRAL
     }
     val percent = task.progress.toInt()
     val second = when (task.status) {
@@ -521,36 +558,36 @@ private fun TaskRow(task: Task, onOpen: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .catPressable(onClick = onOpen, onLongClick = onOpen)
             .heightIn(min = spec.rowHeightDouble.dp)
-            .padding(horizontal = spec.rowPadding.dp, vertical = 10.dp),
+            .padding(horizontal = spec.rowPadding.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 task.saveName ?: task.id,
                 fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
                 color = p.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(12.dp))
-            CatStatusText(
+            Spacer(Modifier.width(10.dp))
+            CatStatusBadge(
                 text = statusText,
-                color = statusColor,
-                dot = if (task.status == "collecting") p.warning else null,
+                kind = badgeKind,
+                dot = task.status == "collecting",
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             second,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             color = if (task.status == "failed") p.danger else p.text2,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         if (showProgress) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             CatProgress(fraction = (task.progress.toFloat() / 100f).coerceIn(0f, 1f))
         }
     }

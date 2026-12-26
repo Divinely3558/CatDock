@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.catdock.app.data.AppSettings
 import com.catdock.app.data.Session
 import com.catdock.app.ui.AppNav
 import com.catdock.app.ui.theme.CatdockTheme
@@ -59,7 +60,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as CatdockApp
         setContent {
-            CatdockTheme {
+            // 外观设置（主题模式）在最外层收集：切换后整棵树实时换肤
+            val settings by app.sessionStore.settings
+                .collectAsStateWithLifecycle(initialValue = AppSettings())
+            CatdockTheme(themeMode = settings.themeMode) {
                 // 上次运行发生过崩溃：优先展示崩溃报告页（可复制反馈），
                 // 此时不再渲染主界面，避免同一崩溃反复触发
                 var crashReport by remember { mutableStateOf(CrashHandler.read(this)) }

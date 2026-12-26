@@ -2,6 +2,7 @@ package com.catdock.app.ui.chat
 
 import android.util.Log
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,15 +13,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +58,7 @@ import com.catdock.app.ui.components.CatSheetAction
 import com.catdock.app.ui.components.CatTextAction
 import com.catdock.app.ui.components.CatToast
 import com.catdock.app.ui.components.CatToastHost
+import com.catdock.app.ui.components.catPressable
 import com.catdock.app.ui.components.rememberCatToastState
 import com.catdock.app.ui.shareTextFile
 import com.catdock.app.ui.theme.LocalPalette
@@ -298,13 +303,21 @@ private fun ChatRow(m: ChatMessage, mine: Boolean, prev: ChatMessage?) {
     val p = LocalPalette.current
     val day = m.time.take(10)
     if (prev == null || prev.time.take(10) != day) {
-        Text(
-            day,
-            modifier = Modifier.fillMaxWidth(),
-            fontSize = 12.sp,
-            color = p.text3,
-            textAlign = TextAlign.Center,
-        )
+        Box(
+            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                day,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(p.hairline)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                fontSize = 11.sp,
+                color = p.text2,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
     val newGroup = prev == null || prev.user != m.user || prev.time.take(10) != day
     Row(
@@ -323,11 +336,13 @@ private fun ChatRow(m: ChatMessage, mine: Boolean, prev: ChatMessage?) {
                     color = p.text3,
                 )
             }
+            // 自己：主色实心；他人：卡片白 + 发丝描边，圆角 16dp
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(if (mine) p.bubbleSelf else p.bubbleOther)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .then(if (!mine) Modifier.border(1.dp, p.hairline) else Modifier)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Text(
                     m.msg,
@@ -340,45 +355,62 @@ private fun ChatRow(m: ChatMessage, mine: Boolean, prev: ChatMessage?) {
     }
 }
 
-/** 聊天输入条：白底 + 顶部发丝线，输入 36dp，右侧「发送」文字 */
+/** 聊天输入条：胶囊输入框 + 圆形发送按钮，与页面同底，无顶部分割线 */
 @Composable
 private fun ChatInputBar(value: String, onValueChange: (String) -> Unit, onSend: () -> Unit) {
     val p = LocalPalette.current
-    val spec = LocalSpec.current
-    Column(Modifier.fillMaxWidth().background(p.surface).imePadding()) {
-        Box(Modifier.fillMaxWidth().height(spec.hairline.dp).background(p.hairline))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val canSend = value.isNotBlank()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(p.bg)
+            .imePadding()
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier
+                .weight(1f)
+                .height(40.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(p.surface)
+                .border(1.dp, p.hairline, RoundedCornerShape(20.dp))
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(p.bg)
-                    .padding(horizontal = 10.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = 16.sp, color = p.text),
-                    cursorBrush = SolidColor(p.primary),
-                    modifier = Modifier.fillMaxWidth(),
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (value.isEmpty()) {
-                                Text("说点什么…", fontSize = 14.sp, color = p.text3, maxLines = 1)
-                            }
-                            inner()
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 16.sp, color = p.text),
+                cursorBrush = SolidColor(p.primary),
+                modifier = Modifier.fillMaxWidth(),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) {
+                            Text("说点什么…", fontSize = 15.sp, color = p.text3, maxLines = 1)
                         }
-                    },
-                )
-            }
-            CatTextAction(text = "发送", enabled = value.isNotBlank(), onClick = onSend)
+                        inner()
+                    }
+                },
+            )
+        }
+        // 圆形发送按钮：有内容时主色实心，空内容时中性灰
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(if (canSend) p.primary else p.hairline)
+                .catPressable(enabled = canSend, onClick = onSend),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Send,
+                contentDescription = "发送",
+                tint = if (canSend) p.onPrimary else p.text3,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

@@ -17,6 +17,18 @@ import kotlinx.serialization.json.Json
 private val Context.dataStore by preferencesDataStore(name = "catdock_session")
 
 /**
+ * 全局外观设置（与账号无关，App 级单份）。
+ * · [themeMode]：跟随系统 / 浅色 / 深色
+ * · [navAnimation]：底部导航弹线落点动效开关；关闭后点击直接跳转、无动画
+ */
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val navAnimation: Boolean = true,
+)
+
+/**
  * 已保存账号：每个账号独立持有 Bearer 令牌（2 小时有效期，使用中经 X-New-Token 自动续期）。
  * 切换账号即切换激活项；令牌过期的账号切回时走 403 → 重新登录（用户名已预填）。
  */
@@ -95,6 +107,8 @@ class SessionStore(private val context: Context) {
         val LEGACY_ROLE = stringPreferencesKey("role")
         val LEGACY_TRUST = booleanPreferencesKey("trust_all_certs")
         val CHAT_SEEN = stringPreferencesKey("chat_seen_json")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val NAV_ANIMATION = booleanPreferencesKey("nav_animation")
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -172,6 +186,25 @@ class SessionStore(private val context: Context) {
     suspend fun current(): Session = session.first()
 
     suspend fun currentAccounts(): List<SavedAccount> = accounts.first()
+
+    // ---------- 全局外观设置（App 级，不随账号切换变化） ----------
+
+    val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
+        AppSettings(
+            themeMode = p[Keys.THEME_MODE]
+                ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+                ?: ThemeMode.SYSTEM,
+            navAnimation = p[Keys.NAV_ANIMATION] ?: true,
+        )
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setNavAnimation(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.NAV_ANIMATION] = enabled }
+    }
 
     /**
      * 登录成功：upsert 账号并设为激活，同时加密保存 AUTH_KEY / 密码。

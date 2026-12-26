@@ -2,6 +2,7 @@ package com.catdock.app.ui.login
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -46,9 +50,9 @@ import com.catdock.app.data.ApiException
 import com.catdock.app.data.AppRepository
 import com.catdock.app.data.Session
 import com.catdock.app.data.SessionStore
+import com.catdock.app.ui.components.CatCard
 import com.catdock.app.ui.components.CatDivider
 import com.catdock.app.ui.components.CatFormCell
-import com.catdock.app.ui.components.CatGroup
 import com.catdock.app.ui.components.CatPrimaryButton
 import com.catdock.app.ui.components.CatSwitch
 import com.catdock.app.ui.components.catPressable
@@ -142,7 +146,7 @@ fun LoginScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(p.surface)) {
+    Column(Modifier.fillMaxSize().background(p.bg)) {
         if (showBack) {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().height(spec.minTouch.dp).padding(start = 4.dp),
@@ -173,21 +177,30 @@ fun LoginScreen(
                 .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(24.dp))
-            Image(
-                painter = painterResource(
-                    if (blankForm) R.drawable.ic_add_account_logo else R.drawable.ic_login_logo,
-                ),
-                contentDescription = null,
-                modifier = Modifier.size(64.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            Text("catdock", fontSize = 20.sp, color = p.primary)
+            Spacer(Modifier.height(28.dp))
+            // 品牌 logo 置于主色柔和圆底中
+            Box(
+                Modifier
+                    .size(84.dp)
+                    .clip(CircleShape)
+                    .background(p.primarySoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(
+                        if (blankForm) R.drawable.ic_add_account_logo else R.drawable.ic_login_logo,
+                    ),
+                    contentDescription = null,
+                    modifier = Modifier.size(52.dp),
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("CatDock", fontSize = 22.sp, color = p.text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             Text("猫抓 m3u8 下载 · 服务器伴侣", fontSize = 13.sp, color = p.text2)
 
             Spacer(Modifier.height(28.dp))
-            CatGroup {
+            CatCard {
                 CatFormCell(
                     label = "服务器",
                     value = server,
@@ -238,7 +251,7 @@ fun LoginScreen(
             }
 
             Spacer(Modifier.height(spec.groupGap.dp))
-            CatGroup {
+            CatCard {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -257,13 +270,21 @@ fun LoginScreen(
             }
 
             error?.let {
-                Text(
-                    it,
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = p.danger,
-                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp)
+                        .clip(RoundedCornerShape(spec.controlRadius.dp))
+                        .background(p.dangerSoft)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        it,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = p.danger,
+                    )
+                }
             }
 
             Spacer(Modifier.height(16.dp))

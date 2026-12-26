@@ -26,14 +26,22 @@ data class BentoSpec(
     val rowPadding: Float = 16f,
     /** 行内元素间距 */
     val rowGap: Float = 12f,
-    /** 分组块圆角 */
-    val groupRadius: Float = 8f,
+    /** 分组块圆角（弹窗/面板内） */
+    val groupRadius: Float = 12f,
+    /** 页面卡片圆角（现代卡片风） */
+    val cardRadius: Float = 16f,
+    /** 卡片投影高度（dp） */
+    val cardElevation: Float = 2f,
+    /** 卡片按压浮起高度（dp） */
+    val cardElevationPressed: Float = 6f,
+    /** 卡片之间的纵向间距 */
+    val cardGap: Float = 10f,
     /** 控件圆角 */
-    val controlRadius: Float = 6f,
+    val controlRadius: Float = 10f,
     /** 底部面板顶部圆角 */
-    val sheetRadius: Float = 12f,
+    val sheetRadius: Float = 20f,
     /** 弹窗圆角 */
-    val dialogRadius: Float = 12f,
+    val dialogRadius: Float = 20f,
     /** 发丝线宽度 */
     val hairline: Float = 0.5f,
     /** 行首图标 */
@@ -48,8 +56,22 @@ data class BentoSpec(
     val buttonRadius: Float = 8f,
     /** 导航栏内容高度 */
     val navHeight: Float = 48f,
-    /** 标签栏高度 */
-    val tabHeight: Float = 56f,
+    /** 底部导航胶囊容器高度（不含系统安全区） */
+    val tabHeight: Float = 64f,
+    /** 底部导航胶囊左右外边距 */
+    val tabOuterMargin: Float = 16f,
+    /** 底部导航胶囊两端圆角（= 高度一半，全圆角胶囊） */
+    val tabCornerRadius: Float = 32f,
+    /** 选中药丸高亮相对 Tab 的内缩（左右/上下） */
+    val tabPillInset: Float = 6f,
+    /** 导航图标尺寸 */
+    val tabIconSize: Float = 24f,
+    /** 导航文字字号（sp） */
+    val tabLabelSize: Float = 12f,
+    /** Tab 按下缩放 */
+    val tabPressScale: Float = 1.03f,
+    /** 选中药丸滑动动画时长（ms） */
+    val tabAnimMs: Int = 300,
     /** 弹窗最大宽度 */
     val dialogMaxWidth: Float = 296f,
 )

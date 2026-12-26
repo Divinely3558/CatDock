@@ -1,6 +1,8 @@
 package com.catdock.app.ui.profile
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +13,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,18 +34,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.catdock.app.BuildConfig
 import com.catdock.app.data.ApiException
+import com.catdock.app.data.AppSettings
 import com.catdock.app.data.AppRepository
 import com.catdock.app.data.AuthExpiredException
 import com.catdock.app.data.SavedAccount
 import com.catdock.app.data.ServerConfig
 import com.catdock.app.data.Session
 import com.catdock.app.data.SessionStore
+import com.catdock.app.data.ThemeMode
+import com.catdock.app.ui.components.BadgeKind
 import com.catdock.app.ui.components.CatAlertDialog
 import com.catdock.app.ui.components.CatAvatar
 import com.catdock.app.ui.components.CatBottomSheet
@@ -49,6 +64,7 @@ import com.catdock.app.ui.components.CatFormCell
 import com.catdock.app.ui.components.CatGroup
 import com.catdock.app.ui.components.CatGroupFooter
 import com.catdock.app.ui.components.CatNavBar
+import com.catdock.app.ui.components.CatStatusBadge
 import com.catdock.app.ui.components.CatSectionHeader
 import com.catdock.app.ui.components.CatSkeleton
 import com.catdock.app.ui.components.CatTextAction
@@ -57,6 +73,60 @@ import com.catdock.app.ui.filters.FiltersEditor
 import com.catdock.app.ui.theme.LocalPalette
 import com.catdock.app.ui.theme.LocalSpec
 import kotlinx.coroutines.launch
+
+/** 账号头部品牌卡：主色柔和底 + 头像 + 角色徽章 + 服务器地址；整卡点击切换账号 */
+@Composable
+private fun AccountHeroCard(
+    username: String,
+    serverLine: String,
+    isAdmin: Boolean,
+    onClick: () -> Unit,
+) {
+    val p = LocalPalette.current
+    val spec = LocalSpec.current
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(spec.cardRadius.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = spec.screenPadding.dp)
+            .shadow(
+                spec.cardElevation.dp,
+                shape,
+                ambientColor = p.cardShadow,
+                spotColor = p.cardShadow,
+            )
+            .clip(shape)
+            .background(p.primarySoft)
+            .then(if (p.isDark) Modifier.border(1.dp, p.hairline, shape) else Modifier)
+            .catPressable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        CatAvatar(username, 58.dp)
+        Column(Modifier.weight(1f)) {
+            Text(username, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = p.text, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                serverLine,
+                fontSize = 12.sp,
+                color = p.text2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        CatStatusBadge(
+            text = if (isAdmin) "管理员" else "用户",
+            kind = if (isAdmin) BadgeKind.PRIMARY else BadgeKind.NEUTRAL,
+        )
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = "切换账号",
+            tint = p.text2,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
 
 private enum class ProfilePage { MAIN, SERVICE, FILTERS }
 
@@ -71,16 +141,22 @@ fun ProfileScreen(
     session: Session,
     onAuthExpired: (String) -> Unit,
     onAddAccount: () -> Unit,
+    onSwitchAuthFailed: () -> Unit,
 ) {
     val p = LocalPalette.current
     val spec = LocalSpec.current
     val scope = rememberCoroutineScope()
     val accounts by sessionStore.accounts.collectAsState(initial = emptyList())
+    val settings by sessionStore.settings.collectAsState(initial = AppSettings())
     var config by remember(session.accountKey) { mutableStateOf<ServerConfig?>(null) }
     var page by remember(session.accountKey) { mutableStateOf(ProfilePage.MAIN) }
     var showChangePwd by remember { mutableStateOf(false) }
     var showSwitcher by remember { mutableStateOf(false) }
+    /** 正在验证/静默重登的目标账号 key；非空时切换面板显示加载态并禁止重复点击 */
+    var switchingKey by remember { mutableStateOf<String?>(null) }
     var showLogout by remember { mutableStateOf(false) }
+    var showTheme by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
 
     BackHandler(enabled = page != ProfilePage.MAIN) { page = ProfilePage.MAIN }
 
@@ -109,33 +185,25 @@ fun ProfileScreen(
                         .padding(top = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(spec.groupGap.dp),
                 ) {
+                    // 账号头部：主色柔和底品牌卡，点击即切换账号（不再单列入口）
+                    AccountHeroCard(
+                        username = session.username,
+                        serverLine = "${session.serverUrl.trimEnd('/')}/${session.urlPrefix}",
+                        isAdmin = session.isAdmin,
+                        onClick = { showSwitcher = true },
+                    )
+
+                    CatSectionHeader("外观", modifier = Modifier.padding(top = 4.dp))
                     CatGroup(plain = true) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 96.dp)
-                                .padding(horizontal = spec.rowPadding.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            CatAvatar(session.username, 64.dp)
-                            Column(Modifier.weight(1f)) {
-                                Text(session.username, fontSize = 17.sp, color = p.text, maxLines = 1)
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    buildString {
-                                        append("${session.serverUrl.trimEnd('/')}/${session.urlPrefix}")
-                                        append(" · ${if (session.isAdmin) "管理员" else "下载用户"}")
-                                    },
-                                    fontSize = 14.sp,
-                                    color = p.text2,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        CatCell(
+                            title = "主题",
+                            value = themeLabel(settings.themeMode),
+                            chevron = true,
+                            onClick = { showTheme = true },
+                        )
                     }
 
+                    CatSectionHeader("通用")
                     CatGroup(plain = true) {
                         CatCell(
                             title = "服务信息",
@@ -154,13 +222,17 @@ fun ProfileScreen(
                         CatCell(
                             title = "修改密码",
                             chevron = true,
-                            showDivider = true,
                             onClick = { showChangePwd = true },
                         )
+                    }
+
+                    CatSectionHeader("关于")
+                    CatGroup(plain = true) {
                         CatCell(
-                            title = "切换账号",
+                            title = "版本",
+                            value = BuildConfig.VERSION_NAME,
                             chevron = true,
-                            onClick = { showSwitcher = true },
+                            onClick = { showAbout = true },
                         )
                     }
 
@@ -218,10 +290,52 @@ fun ProfileScreen(
         AccountSwitcherSheet(
             accounts = accounts,
             session = session,
-            onDismiss = { showSwitcher = false },
+            switchingKey = switchingKey,
+            onDismiss = { if (switchingKey == null) showSwitcher = false },
             onSwitch = { acc ->
-                showSwitcher = false
-                scope.launch { sessionStore.switchAccount(acc) }
+                if (switchingKey != null) return@AccountSwitcherSheet
+                switchingKey = acc.key
+                scope.launch {
+                    // 先在不改变当前会话的前提下验证目标令牌；失效则用已存密码静默重登，
+                    // 只有验证/重登都失败才跳登录页；网络等非鉴权错误不踢登录
+                    val verify = runCatching { repository.verifyToken(acc) }
+                    val authFailed = verify.exceptionOrNull() is AuthExpiredException
+                    when {
+                        verify.isSuccess -> sessionStore.switchAccount(acc)
+                        authFailed -> {
+                            val cred = sessionStore.credentialsFor(acc.key)
+                            val relogin = if (cred != null && cred.second.isNotBlank()) {
+                                runCatching {
+                                    repository.login(
+                                        acc.serverUrl,
+                                        acc.urlPrefix,
+                                        cred.first,
+                                        acc.username,
+                                        cred.second,
+                                        acc.trustAll,
+                                    )
+                                }.isSuccess
+                            } else {
+                                false
+                            }
+                            if (!relogin) {
+                                // 切到该账号（登录页据此预填），再跳登录页手动登录
+                                sessionStore.switchAccount(acc)
+                                switchingKey = null
+                                showSwitcher = false
+                                onSwitchAuthFailed()
+                                return@launch
+                            }
+                            // login() 已 upsert 并激活该账号，无需再 switchAccount
+                        }
+                        else -> {
+                            // 网络/服务器错误：照常切换，留在主界面由各页重试
+                            sessionStore.switchAccount(acc)
+                        }
+                    }
+                    switchingKey = null
+                    showSwitcher = false
+                }
             },
             onRemove = { acc -> scope.launch { sessionStore.removeAccount(acc) } },
             onAdd = {
@@ -247,6 +361,94 @@ fun ProfileScreen(
             onDismiss = { showLogout = false },
         )
     }
+
+    if (showAbout) {
+        AboutDialog(onDismiss = { showAbout = false })
+    }
+
+    if (showTheme) {
+        ThemeModeSheet(
+            current = settings.themeMode,
+            onSelect = { mode ->
+                showTheme = false
+                scope.launch { sessionStore.setThemeMode(mode) }
+            },
+            onDismiss = { showTheme = false },
+        )
+    }
+}
+
+/** 主题模式选择面板：跟随系统 / 浅色 / 深色，当前项打勾 */
+@Composable
+private fun ThemeModeSheet(
+    current: ThemeMode,
+    onSelect: (ThemeMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val p = LocalPalette.current
+    val spec = LocalSpec.current
+    val options = listOf(
+        ThemeMode.SYSTEM to "跟随系统",
+        ThemeMode.LIGHT to "浅色",
+        ThemeMode.DARK to "深色",
+    )
+    CatBottomSheet(onDismiss = onDismiss) {
+        Text(
+            "主题",
+            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            fontSize = 13.sp,
+            color = p.text2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        CatGroup(Modifier.padding(horizontal = spec.screenPadding.dp)) {
+            options.forEachIndexed { index, (mode, label) ->
+                val active = mode == current
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = spec.rowHeight.dp)
+                        .catPressable(onClick = { onSelect(mode) })
+                        .padding(horizontal = spec.rowPadding.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        label,
+                        fontSize = 17.sp,
+                        color = if (active) p.primary else p.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (active) {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = "当前主题",
+                            tint = p.primary,
+                            modifier = Modifier.size(spec.iconSize.dp),
+                        )
+                    }
+                }
+                if (index != options.lastIndex) CatDivider()
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        CatGroup(Modifier.padding(horizontal = spec.screenPadding.dp)) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = spec.rowHeight.dp)
+                    .catPressable(onClick = onDismiss),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("取消", fontSize = 17.sp, color = p.text)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+private fun themeLabel(mode: ThemeMode): String = when (mode) {
+    ThemeMode.SYSTEM -> "跟随系统"
+    ThemeMode.LIGHT -> "浅色"
+    ThemeMode.DARK -> "深色"
 }
 
 /** 服务信息二级页：三段列表，值右对齐 */
@@ -387,6 +589,7 @@ private fun ChangePasswordDialog(
 private fun AccountSwitcherSheet(
     accounts: List<SavedAccount>,
     session: Session,
+    switchingKey: String?,
     onDismiss: () -> Unit,
     onSwitch: (SavedAccount) -> Unit,
     onRemove: (SavedAccount) -> Unit,
@@ -397,9 +600,25 @@ private fun AccountSwitcherSheet(
     var pendingRemove by remember { mutableStateOf<SavedAccount?>(null) }
 
     CatBottomSheet(onDismiss = onDismiss) {
+        // 验证目标账号期间显示进度，避免用户以为没反应而重复点击
+        if (switchingKey != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = p.primary,
+                )
+                Spacer(Modifier.size(10.dp))
+                Text("正在验证账号…", fontSize = 13.sp, color = p.text2)
+            }
+        }
         Text(
             "切换账号",
-            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
             fontSize = 13.sp,
             color = p.text2,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -411,33 +630,55 @@ private fun AccountSwitcherSheet(
             accounts.forEachIndexed { index, acc ->
                 key(acc.key) {
                     val active = acc.key == session.accountKey
+                    val switching = acc.key == switchingKey
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = spec.rowHeightDouble.dp)
-                            .catPressable(onClick = { if (!active) onSwitch(acc) }, enabled = !active)
+                            .catPressable(
+                                onClick = { if (!active && switchingKey == null) onSwitch(acc) },
+                                enabled = !active && switchingKey == null,
+                            )
                             .padding(horizontal = spec.rowPadding.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        CatAvatar(acc.username, 42.dp)
                         Column(Modifier.weight(1f)) {
-                            Text(acc.username, fontSize = 17.sp, color = p.text, maxLines = 1)
-                            Text(
-                                buildString {
-                                    append("${acc.serverUrl.trimEnd('/')}/${acc.urlPrefix}")
-                                    append(" · ${if (acc.role == "admin") "管理员" else "下载用户"}")
-                                    if (acc.token.isEmpty()) append(" · 需重新登录")
-                                },
-                                fontSize = 14.sp,
-                                color = p.text2,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(acc.username, fontSize = 17.sp, color = p.text, maxLines = 1)
+                                Spacer(Modifier.size(6.dp))
+                                // 明确标注角色：管理员 / 用户
+                                CatStatusBadge(
+                                    text = if (acc.role == "admin") "管理员" else "用户",
+                                    kind = if (acc.role == "admin") BadgeKind.PRIMARY else BadgeKind.NEUTRAL,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${acc.serverUrl.trimEnd('/')}/${acc.urlPrefix}",
+                                    fontSize = 13.sp,
+                                    color = p.text2,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (acc.token.isEmpty()) {
+                                    Spacer(Modifier.size(6.dp))
+                                    CatStatusBadge("需登录", BadgeKind.WARNING)
+                                }
+                            }
                         }
-                        if (active) {
-                            Text("当前", fontSize = 13.sp, color = p.primary)
-                        } else {
-                            CatTextAction("删除", danger = true, onClick = { pendingRemove = acc })
+                        when {
+                            switching -> CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = p.primary,
+                            )
+
+                            active -> CatStatusBadge("当前", BadgeKind.PRIMARY)
+                            else -> CatTextAction("删除", danger = true, onClick = { pendingRemove = acc })
                         }
                     }
                     if (index != accounts.lastIndex) CatDivider()
@@ -448,7 +689,7 @@ private fun AccountSwitcherSheet(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = spec.rowHeight.dp)
-                    .catPressable(onClick = onAdd),
+                    .catPressable(onClick = onAdd, enabled = switchingKey == null),
                 contentAlignment = Alignment.Center,
             ) {
                 Text("添加新账号", fontSize = 17.sp, color = p.primary)

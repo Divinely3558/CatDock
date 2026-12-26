@@ -1,16 +1,17 @@
 package com.catdock.app.ui.theme
 
 import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -19,32 +20,40 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.catdock.app.data.ThemeMode
 
 /**
- * 唯一渲染入口：亮色单主题（米杏底 + 白分组 + 藏蓝）。
- * 不做主题插值，直接切换；页面统一从 LocalPalette / LocalSpec 取值。
+ * 唯一渲染入口：支持「跟随系统 / 浅色 / 深色」三档，运行时实时切换。
+ * 页面统一从 LocalPalette / LocalSpec 取色取值，不直接引用 Material 颜色。
  */
 @Composable
 fun CatdockTheme(
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
     content: @Composable () -> Unit,
 ) {
-    val palette = paletteOf()
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> systemDark
+    }
+    val palette = paletteFor(themeMode, systemDark)
     val spec = specOf()
     val view = LocalView.current
     val activityWindow = (LocalContext.current as? Activity)?.window
 
     if (!view.isInEditMode && activityWindow != null) {
         SideEffect {
-            // 浅底：状态栏与手势条都用品深色图标
+            // 浅底：状态栏与手势条用品深色图标；深底反之
             WindowCompat.getInsetsController(activityWindow, view).apply {
-                isAppearanceLightStatusBars = true
-                isAppearanceLightNavigationBars = true
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
             }
         }
     }
 
     MaterialTheme(
-        colorScheme = colorSchemeOf(palette),
+        colorScheme = colorSchemeOf(palette, dark),
         typography = catTypography(),
         shapes = Shapes(
             extraSmall = radiusShape(spec.controlRadius),
@@ -65,8 +74,8 @@ fun CatdockTheme(
 
 private fun radiusShape(radius: Float): CornerBasedShape = RoundedCornerShape(radius.dp)
 
-private fun colorSchemeOf(p: CatPalette) =
-    lightColorScheme().copy(
+private fun colorSchemeOf(p: CatPalette, dark: Boolean) =
+    (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = p.primary,
         onPrimary = p.onPrimary,
         primaryContainer = p.surface,

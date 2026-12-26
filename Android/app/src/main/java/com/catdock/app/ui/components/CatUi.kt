@@ -33,6 +33,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.tooling.preview.Preview
+import com.catdock.app.data.ThemeMode
+import com.catdock.app.ui.theme.CatdockTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -49,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -161,8 +168,21 @@ fun CatProgress(fraction: Float, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val target = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
     val width by animateFloatAsState(target, tween(300), label = "progress")
-    Box(modifier.fillMaxWidth().height(2.dp).background(p.hairline)) {
-        Box(Modifier.fillMaxWidth(width).height(2.dp).background(p.primary))
+    val track = RoundedCornerShape(2.dp)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(track)
+            .background(p.hairline),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(width)
+                .height(4.dp)
+                .clip(track)
+                .background(p.primary),
+        )
     }
 }
 
@@ -184,7 +204,10 @@ fun CatPrimaryButton(
     val active = enabled && !loading
     val bg = if (active) p.primary else p.hairline
     val fg = if (active) p.onPrimary else p.text3
-    val shape = RoundedCornerShape(spec.buttonRadius.dp)
+    // 胶囊按钮：两端完整半圆
+    val shape = CircleShape
+    // 按压叠色：亮色用黑、暗色用白，保证两种主题下都有可见反馈
+    val pressTint = if (p.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f)
     Box(
         modifier
             .fillMaxWidth()
@@ -192,7 +215,7 @@ fun CatPrimaryButton(
             .clip(shape)
             .background(bg)
             .then(
-                if (pressed && active) Modifier.background(Color.Black.copy(alpha = 0.12f), shape)
+                if (pressed && active) Modifier.background(pressTint, shape)
                 else Modifier,
             )
             .clickable(interactionSource = interaction, indication = null, enabled = active, onClick = onClick),
@@ -263,7 +286,8 @@ fun CatSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mo
                     .size(27.dp)
                     .offset(x = shift.dp)
                     .clip(CircleShape)
-                    .background(p.surface),
+                    // 滑块两主题均为白色，避免暗色下深色滑块融进轨道
+                    .background(p.onPrimary),
             )
         }
     }
@@ -393,8 +417,12 @@ fun CatDialog(
                 Modifier
                     .widthIn(max = spec.dialogMaxWidth.dp)
                     .fillMaxWidth()
+                    .shadow(24.dp, catDialogShape(), ambientColor = p.cardShadow, spotColor = p.cardShadow)
                     .clip(catDialogShape())
-                    .background(p.surface),
+                    .background(p.surface)
+                    .then(
+                        if (p.isDark) Modifier.border(1.dp, p.hairline, catDialogShape()) else Modifier,
+                    ),
                 content = content,
             )
         }
@@ -572,6 +600,38 @@ fun CatEmptyState(
     }
 }
 
+/**
+ * 错误占位：单色图标 + 错误文案 + 重试按钮。
+ * 仅用于首次加载失败；轮询中的瞬时失败仍走 Toast，不打断已有列表。
+ */
+@Composable
+fun CatErrorState(
+    icon: ImageVector,
+    text: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    retryText: String = "重试",
+) {
+    val p = LocalPalette.current
+    Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(48.dp), tint = p.text3)
+        Spacer(Modifier.height(4.dp))
+        Text(text, fontSize = 15.sp, color = p.text2, textAlign = TextAlign.Center)
+        hint?.let { Text(it, fontSize = 13.sp, color = p.text3, textAlign = TextAlign.Center) }
+        Spacer(Modifier.height(10.dp))
+        CatPrimaryButton(
+            text = retryText,
+            onClick = onRetry,
+            modifier = Modifier.width(128.dp),
+        )
+    }
+}
+
 /** 加载骨架：白分组块内灰条呼吸，1.1s */
 @Composable
 fun CatSkeleton(rows: Int = 5, modifier: Modifier = Modifier) {
@@ -621,5 +681,47 @@ fun CatAvatar(name: String, size: Dp, modifier: Modifier = Modifier) {
             fontWeight = FontWeight.Medium,
             color = p.primary,
         )
+    }
+}
+
+// ---------- 公共组件预览（浅色 / 深色） ----------
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun CatUiLightPreview() {
+    CatdockTheme(themeMode = ThemeMode.LIGHT) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CatPrimaryButton(text = "主按钮", onClick = {})
+            CatPrimaryButton(text = "提交中…", onClick = {}, loading = true)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                CatSwitch(checked = true, onCheckedChange = {})
+                CatSwitch(checked = false, onCheckedChange = {})
+            }
+            CatEmptyState(icon = Icons.Filled.Download, text = "暂无任务", hint = "点右下角按钮新建下载任务")
+            CatErrorState(icon = Icons.Filled.Warning, text = "加载失败", onRetry = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun CatUiDarkPreview() {
+    CatdockTheme(themeMode = ThemeMode.DARK) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CatPrimaryButton(text = "主按钮", onClick = {})
+            CatPrimaryButton(text = "提交中…", onClick = {}, loading = true)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                CatSwitch(checked = true, onCheckedChange = {})
+                CatSwitch(checked = false, onCheckedChange = {})
+            }
+            CatEmptyState(icon = Icons.Filled.Download, text = "暂无任务", hint = "点右下角按钮新建下载任务")
+            CatErrorState(icon = Icons.Filled.Warning, text = "加载失败", onRetry = {})
+        }
     }
 }

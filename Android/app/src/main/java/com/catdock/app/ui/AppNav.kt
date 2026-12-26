@@ -127,6 +127,12 @@ fun AppNav(session: Session, repository: AppRepository, sessionStore: SessionSto
                     loginSource = "main"
                     nav.navigate("login")
                 },
+                onSwitchAuthFailed = {
+                    // 切号验证失败：进入预填好该账号的登录表单（loginSource 提供返回）
+                    blankLoginForm = false
+                    loginSource = "main"
+                    nav.navigate("login")
+                },
             )
         }
         composable("player/{taskId}") { entry ->

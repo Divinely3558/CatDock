@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -31,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,10 +43,12 @@ import com.catdock.app.data.AppRepository
 import com.catdock.app.data.SavedAccount
 import com.catdock.app.data.Session
 import com.catdock.app.data.SessionStore
+import com.catdock.app.ui.components.BadgeKind
 import com.catdock.app.ui.components.CatAvatar
 import com.catdock.app.ui.components.CatDivider
 import com.catdock.app.ui.components.CatDot
 import com.catdock.app.ui.components.CatGroup
+import com.catdock.app.ui.components.CatStatusBadge
 import com.catdock.app.ui.components.catPressable
 import com.catdock.app.ui.theme.LocalPalette
 import com.catdock.app.ui.theme.LocalSpec
@@ -133,13 +137,21 @@ fun AccountPickerScreen(
             .padding(top = 48.dp, bottom = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(
-            painter = painterResource(R.drawable.ic_account_picker_logo),
-            contentDescription = null,
-            modifier = Modifier.size(48.dp),
-        )
-        Spacer(Modifier.height(12.dp))
-        Text("catdock", fontSize = 20.sp, color = p.primary)
+        Box(
+            Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(p.primarySoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_account_picker_logo),
+                contentDescription = null,
+                modifier = Modifier.size(46.dp),
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("CatDock", fontSize = 22.sp, color = p.text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         Text("选择账号继续", fontSize = 14.sp, color = p.text2)
 
@@ -235,7 +247,7 @@ private fun AccountRow(
                 color = p.primary,
             )
 
-            active -> Text("当前", fontSize = 13.sp, color = p.primary)
+            active -> CatStatusBadge("当前", BadgeKind.PRIMARY)
 
             !ready -> Row(
                 verticalAlignment = Alignment.CenterVertically,
