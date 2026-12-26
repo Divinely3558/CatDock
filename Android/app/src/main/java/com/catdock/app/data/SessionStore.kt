@@ -26,6 +26,8 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val navAnimation: Boolean = true,
+    /** 启动时是否自动弹更新提示；用户在更新弹窗勾选「忽略更新」后置 false，全局关闭所有新版本提示 */
+    val updatePromptEnabled: Boolean = true,
 )
 
 /**
@@ -109,6 +111,7 @@ class SessionStore(private val context: Context) {
         val CHAT_SEEN = stringPreferencesKey("chat_seen_json")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val NAV_ANIMATION = booleanPreferencesKey("nav_animation")
+        val UPDATE_PROMPT_ENABLED = booleanPreferencesKey("update_prompt_enabled")
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -195,6 +198,7 @@ class SessionStore(private val context: Context) {
                 ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,
             navAnimation = p[Keys.NAV_ANIMATION] ?: true,
+            updatePromptEnabled = p[Keys.UPDATE_PROMPT_ENABLED] ?: true,
         )
     }
 
@@ -204,6 +208,11 @@ class SessionStore(private val context: Context) {
 
     suspend fun setNavAnimation(enabled: Boolean) {
         context.dataStore.edit { it[Keys.NAV_ANIMATION] = enabled }
+    }
+
+    /** 开关启动时的自动更新提示（忽略更新勾选框 / 外观设置共用）。 */
+    suspend fun setUpdatePromptEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.UPDATE_PROMPT_ENABLED] = enabled }
     }
 
     /**

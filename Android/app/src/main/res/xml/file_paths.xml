@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="exports" path="exports/" />
+    <!-- 应用内更新包：getExternalFilesDir(null)/update/，供 FileProvider 分享给系统安装器 -->
+    <external-files-path name="updates" path="update/" />
 </paths>

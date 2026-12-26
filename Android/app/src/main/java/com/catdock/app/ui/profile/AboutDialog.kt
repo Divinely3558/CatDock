@@ -3,10 +3,7 @@ package com.catdock.app.ui.profile
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,10 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
@@ -50,7 +45,6 @@ import com.catdock.app.data.UpdateChecker
 import com.catdock.app.data.UpdateResult
 import com.catdock.app.ui.components.CatDialog
 import com.catdock.app.ui.components.CatDialogActions
-import com.catdock.app.ui.components.CatPrimaryButton
 import com.catdock.app.ui.components.CatTextAction
 import com.catdock.app.ui.theme.LocalPalette
 import com.catdock.app.ui.theme.LocalSpec
@@ -58,8 +52,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 「关于」卡片：展示双平台项目地址，并同时检查 Gitee / GitHub Release 更新。
- * 发现新版本后可在两个下载源之间切换，「下载 APK」通过系统浏览器打开安装包直链；
- * 不在应用内下载安装，故无需「安装未知应用」权限。
+ * 更新下载与安装交互见 [UpdateDownloadPanel]；启动时的主动弹窗见 [AutoUpdateDialog]。
  */
 @Composable
 fun AboutDialog(onDismiss: () -> Unit) {
@@ -73,8 +66,6 @@ fun AboutDialog(onDismiss: () -> Unit) {
     var checking by remember { mutableStateOf(true) }
     var result by remember { mutableStateOf<UpdateResult?>(null) }
     var copiedUrl by remember { mutableStateOf<String?>(null) }
-    // 选中的下载源平台名；结果返回后默认取排序第一（同版本 Gitee 优先）
-    var selectedPlatform by remember { mutableStateOf<String?>(null) }
 
     fun openUrl(url: String) {
         runCatching {
@@ -91,7 +82,6 @@ fun AboutDialog(onDismiss: () -> Unit) {
         checking = true
         scope.launch {
             result = checker.check()
-            selectedPlatform = null
             checking = false
         }
     }
@@ -165,73 +155,16 @@ fun AboutDialog(onDismiss: () -> Unit) {
 
                 result is UpdateResult.Available -> {
                     val sources = (result as UpdateResult.Available).sources
-                    val selected = sources.firstOrNull { it.platform == selectedPlatform }
-                        ?: sources.first()
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(
-                            "发现新版本 ${selected.tagName.removePrefix("v")}",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = p.primary,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        // 下载源切换：两个平台都有时才显示
-                        if (sources.size > 1) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                sources.forEach { source ->
-                                    SourceChip(
-                                        label = source.platform,
-                                        selected = source.platform == selected.platform,
-                                        onClick = { selectedPlatform = source.platform },
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                        }
-                        if (selected.body.isNotBlank()) {
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 150.dp)
-                                    .verticalScroll(rememberScrollState())
-                                    .clip(RoundedCornerShape(spec.controlRadius.dp))
-                                    .background(p.bg)
-                                    .padding(12.dp),
-                            ) {
-                                Text(
-                                    selected.body,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp,
-                                    color = p.text2,
-                                )
-                            }
-                            Spacer(Modifier.height(12.dp))
-                        }
-                        CatPrimaryButton(
-                            text = "下载 APK（${selected.platform}）",
-                            onClick = { openUrl(selected.apkUrl ?: selected.pageUrl) },
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "将通过浏览器下载安装包，完成后点击安装；首次安装需允许「未知应用」",
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
-                            color = p.text3,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CatTextAction(
-                                text = "打开发行页（${selected.platform}）",
-                                onClick = { openUrl(selected.pageUrl) },
-                            )
-                        }
-                    }
+                    Text(
+                        "发现新版本 ${sources.first().tagName.removePrefix("v")}",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = p.primary,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Start,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    UpdateDownloadPanel(sources = sources)
                 }
 
                 result is UpdateResult.Latest -> Row(
@@ -330,32 +263,5 @@ private fun ProjectAddressRow(
         CatTextAction(text = if (copied) "已复制" else "复制", onClick = onCopy)
         Spacer(Modifier.width(4.dp))
         CatTextAction(text = "打开", onClick = onOpen)
-    }
-}
-
-/** 下载源切换小胶囊。 */
-@Composable
-private fun SourceChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val p = LocalPalette.current
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) p.primary else p.bg)
-            .then(
-                if (selected) Modifier
-                else Modifier.border(1.dp, p.hairline, RoundedCornerShape(999.dp)),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
-    ) {
-        Text(
-            label,
-            fontSize = 12.sp,
-            color = if (selected) p.onPrimary else p.text2,
-        )
     }
 }

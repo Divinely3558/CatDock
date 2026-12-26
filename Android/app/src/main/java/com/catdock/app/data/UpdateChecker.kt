@@ -188,6 +188,9 @@ class UpdateChecker {
         const val GITEE_URL = "https://gitee.com/Portly6152/catdock"
         const val GITHUB_URL = "https://github.com/Divinely3558/CatDock"
 
+        /** 供外部持久化/比对忽略版本时使用：去掉 v 前缀与预发布后缀。 */
+        fun normalizeTag(tag: String): String = normalize(tag)
+
         /** 去掉 v 前缀，取 X.Y.Z 主体；预发布标记（a/b/rc）单独比较 */
         private fun normalize(tag: String): String =
             tag.trim().removePrefix("v").removePrefix("V").substringBefore('-').substringBefore('+')

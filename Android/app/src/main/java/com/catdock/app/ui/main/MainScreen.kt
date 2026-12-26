@@ -29,8 +29,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.catdock.app.data.AppRepository
+import com.catdock.app.data.ReleaseSource
 import com.catdock.app.data.Session
 import com.catdock.app.data.SessionStore
+import com.catdock.app.data.UpdateChecker
+import com.catdock.app.data.UpdateResult
 import com.catdock.app.ui.ScreenModel
 import com.catdock.app.ui.chat.ChatModel
 import com.catdock.app.ui.chat.ChatScreen
@@ -39,6 +42,7 @@ import com.catdock.app.ui.components.CatTabBar
 import com.catdock.app.ui.components.HealthState
 import com.catdock.app.ui.components.rememberSystemNavBarBottom
 import com.catdock.app.ui.ops.OpsScreen
+import com.catdock.app.ui.profile.AutoUpdateDialog
 import com.catdock.app.ui.profile.ProfileScreen
 import com.catdock.app.ui.rememberScreenModel
 import com.catdock.app.ui.tasks.TasksModel
@@ -48,6 +52,7 @@ import com.catdock.app.ui.theme.LocalSpec
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -126,6 +131,18 @@ fun MainScreen(
         chatSeen = sessionStore.chatSeenFor(session.accountKey)
     }
 
+    // 启动自动更新检查：全局开关开启且不在「我的」页（避免与关于弹窗叠加）时才弹
+    val updateChecker = remember { UpdateChecker() }
+    var autoUpdateSources by remember { mutableStateOf<List<ReleaseSource>?>(null) }
+    LaunchedEffect(session.accountKey) {
+        val enabled = sessionStore.settings.first().updatePromptEnabled
+        if (!enabled) return@LaunchedEffect
+        val result = updateChecker.check()
+        if (result is UpdateResult.Available && tab != 2) {
+            autoUpdateSources = result.sources
+        }
+    }
+
     val imeVisible = WindowInsets.isImeVisible
     val navBottom = rememberSystemNavBarBottom()
     // 悬浮导航占用的底部高度：系统安全区 + 胶囊高度（药丸高亮在胶囊内部）
@@ -168,6 +185,16 @@ fun MainScreen(
                 onSelect = { tab = it },
                 dotIndices = if (chatLast > chatSeen) setOf(1) else emptySet(),
                 modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
+        autoUpdateSources?.let { sources ->
+            AutoUpdateDialog(
+                sources = sources,
+                onIgnoreChange = { ignored ->
+                    uiScope.launch { sessionStore.setUpdatePromptEnabled(!ignored) }
+                },
+                onLater = { autoUpdateSources = null },
             )
         }
     }
