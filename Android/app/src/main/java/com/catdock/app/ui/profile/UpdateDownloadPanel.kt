@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,14 +57,16 @@ private sealed interface DownloadUiState {
 
 /**
  * 更新下载面板：双源切换 + 更新说明 + 应用内下载（SHA256 校验）+ 唤起安装。
- * 「关于」弹窗手动检查与自动更新下载弹窗共用本组件。
+ * 「关于」弹窗手动检查与自动更新弹窗共用本组件。
  *
- * @param showNotes 是否内联展示更新说明长文；自动更新流程里说明单独占一个弹窗，此处传 false
+ * @param showNotes 是否内联展示更新说明长文；自动更新流程里说明单独展示，此处传 false
+ * @param autoStart 进入面板即用默认源（版本最新、国内优先 Gitee）开始下载，不再需要点「立即更新」
  */
 @Composable
 fun UpdateDownloadPanel(
     sources: List<ReleaseSource>,
     showNotes: Boolean = true,
+    autoStart: Boolean = false,
 ) {
     val p = LocalPalette.current
     val spec = LocalSpec.current
@@ -110,6 +113,11 @@ fun UpdateDownloadPanel(
                 downloadState = DownloadUiState.NeedPermission(outcome.settingsIntent)
             is ApkInstaller.Outcome.Failed -> downloadState = DownloadUiState.Failed(outcome.message)
         }
+    }
+
+    // 自动更新流程：进入即用默认源直接开始下载，无需再点一次「立即更新」
+    LaunchedEffect(Unit) {
+        if (autoStart) startDownload(selected)
     }
 
     Column(Modifier.fillMaxWidth()) {

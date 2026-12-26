@@ -236,14 +236,13 @@ fun AboutDialog(
                         Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        // 重试入口统一用卡片右上角「重新检查」，这里只展示失败原因
                         Text(
                             (result as UpdateResult.Failed).message,
                             fontSize = 13.sp,
                             color = p.danger,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(Modifier.height(6.dp))
-                        CatTextAction(text = "重试", onClick = { check() })
                     }
 
                     else -> Unit

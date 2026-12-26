@@ -15,6 +15,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,19 +36,19 @@ import com.catdock.app.ui.theme.LocalPalette
 import com.catdock.app.ui.theme.LocalSpec
 
 /**
- * 启动自动更新的更新说明弹窗：只展示本次版本更新内容，限高滚动，避免弹窗被长说明撑高。
+ * 更新弹窗：版本更新说明 + 就地下载。
  *
- * 底部「下载更新」进入下载弹窗；左按钮在启动流程里是「忽略该版本」（记住该版本不再自动弹），
- * 「我的 → 版本」里只读说明，[onDownload] 传 null，左按钮为「关闭」。
+ * 点「下载更新」不再弹第二个窗口，直接在同一个弹窗里切换成下载面板
+ * （双源切换 / 进度 / SHA256 校验 / 授权 / 重试），完成后唤起系统安装器。
  *
- * @param dismissLabel 左按钮文案，启动流程传「忽略该版本」
+ * @param dismissLabel 左按钮文案；启动流程传「忽略该版本」（记住该版本不再自动弹），
+ *   手动检查时用默认「关闭」
  */
 @Composable
 fun ReleaseNotesDialog(
     sources: List<ReleaseSource>,
     onDismiss: () -> Unit,
-    onDownload: (() -> Unit)? = null,
-    dismissLabel: String = "关闭",
+    dismissLabel: String? = null,
 ) {
     val p = LocalPalette.current
     val spec = LocalSpec.current
@@ -53,6 +57,8 @@ fun ReleaseNotesDialog(
     val body = sources.firstOrNull()?.body.orEmpty()
     val pageUrl = sources.firstOrNull()?.pageUrl
     val maxContentHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
+    // 开始下载后就地展示进度，不再开新弹窗
+    var downloading by remember { mutableStateOf(false) }
 
     CatDialog(onDismiss = onDismiss) {
         Column(
@@ -68,7 +74,7 @@ fun ReleaseNotesDialog(
                     color = p.text,
                     modifier = Modifier.weight(1f),
                 )
-                if (pageUrl != null) {
+                if (pageUrl != null && !downloading) {
                     CatTextAction(
                         text = "发行页",
                         onClick = {
@@ -78,76 +84,41 @@ fun ReleaseNotesDialog(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxContentHeight)
-                    .verticalScroll(rememberScrollState())
-                    .clip(RoundedCornerShape(spec.controlRadius.dp))
-                    .background(p.bg)
-                    .padding(12.dp),
-            ) {
-                Text(
-                    body.ifBlank { "本次更新暂无说明，可直接下载安装包体验新版本。" },
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    color = p.text2,
-                )
+            if (downloading) {
+                UpdateDownloadPanel(sources = sources, showNotes = false, autoStart = true)
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxContentHeight)
+                        .verticalScroll(rememberScrollState())
+                        .clip(RoundedCornerShape(spec.controlRadius.dp))
+                        .background(p.bg)
+                        .padding(12.dp),
+                ) {
+                    Text(
+                        body.ifBlank { "本次更新暂无说明，可直接下载安装包体验新版本。" },
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = p.text2,
+                    )
+                }
             }
         }
-        if (onDownload != null) {
-            CatDialogActions(
-                confirmText = "下载更新",
-                onConfirm = onDownload,
-                dismissText = dismissLabel,
-                onDismiss = onDismiss,
-            )
-        } else {
+        if (downloading) {
             CatDialogActions(
                 confirmText = "关闭",
                 onConfirm = onDismiss,
                 dismissText = null,
                 secondaryConfirm = true,
             )
-        }
-    }
-}
-
-/**
- * 下载安装弹窗：只放下载面板（双源切换 / 进度 / SHA256 校验 / 唤起安装器），
- * 不含更新说明长文，弹窗保持紧凑。
- */
-@Composable
-fun UpdateDownloadDialog(
-    sources: List<ReleaseSource>,
-    onDismiss: () -> Unit,
-) {
-    val p = LocalPalette.current
-    val version = sources.firstOrNull()?.tagName?.let { UpdateChecker.normalizeTag(it) } ?: ""
-    val maxContentHeight = (LocalConfiguration.current.screenHeightDp * 0.8f).dp
-
-    CatDialog(onDismiss = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxContentHeight)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp),
-        ) {
-            Text(
-                "下载更新 v$version",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-                color = p.text,
+        } else {
+            CatDialogActions(
+                confirmText = "下载更新",
+                onConfirm = { downloading = true },
+                dismissText = dismissLabel ?: "关闭",
+                onDismiss = onDismiss,
             )
-            Spacer(Modifier.height(12.dp))
-            UpdateDownloadPanel(sources = sources, showNotes = false)
         }
-        CatDialogActions(
-            confirmText = "关闭",
-            onConfirm = onDismiss,
-            dismissText = null,
-            secondaryConfirm = true,
-        )
     }
 }

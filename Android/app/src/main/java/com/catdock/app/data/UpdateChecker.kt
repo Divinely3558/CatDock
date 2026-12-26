@@ -131,11 +131,15 @@ class UpdateChecker {
         }
     }
 
-    /** 只选主安装包 catdock-vX.Y.Z-release.apk，排除桥接包、源码 zip/tar.gz 与校验文件。 */
+    /**
+     * 只选主安装包 catdock-vX.Y.Z-release.apk（平台偶尔会改名成 .apk.zip，一并接受），
+     * 排除桥接包、源码 zip/tar.gz 与校验文件。
+     */
     private fun pickMainApk(assets: List<AssetDto>): String? {
-        val mainApk = Regex("""catdock-v\d+\.\d+\.\d+[-\w.]*-release\.apk$""", RegexOption.IGNORE_CASE)
+        val mainApk = Regex("""catdock-v\d+\.\d+\.\d+[-\w.]*-release\.apk(\.zip)?$""", RegexOption.IGNORE_CASE)
         return assets.firstOrNull { asset ->
             val name = asset.name.ifBlank { asset.url.substringAfterLast('/') }
+            // 源码包是仓库 tag 的 zip/tar.gz，名字里没有 -release.apk
             mainApk.matches(name) && !name.contains("bridge", ignoreCase = true)
         }?.url?.takeIf { it.isNotBlank() }
     }

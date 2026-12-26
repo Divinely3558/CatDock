@@ -60,7 +60,13 @@ class ApkInstaller(private val context: Context) {
             ?: (apkUrl.substringBeforeLast('/') + "/SHA256SUMS-$version.txt")
         val updateDir = File(context.getExternalFilesDir(null) ?: context.filesDir, UPDATE_DIR)
         updateDir.mkdirs()
-        val apk = File(updateDir, "catdock-v$version-release.apk")
+        // 平台可能把安装包改名为 xxx.apk.zip，落盘时去掉多余的 .zip，保证安装器按 APK 处理
+        val rawName = apkUrl.substringAfterLast('/').substringBefore('?')
+        val fileName = rawName
+            .takeIf { it.endsWith(".apk", true) || it.endsWith(".apk.zip", true) }
+            ?.let { if (it.endsWith(".zip", true)) it.dropLast(4) else it }
+            ?: "catdock-v$version-release.apk"
+        val apk = File(updateDir, fileName)
         runCatching { if (apk.exists()) apk.delete() }
 
         // 1) 下载并同步计算摘要
@@ -123,7 +129,18 @@ class ApkInstaller(private val context: Context) {
             }
         }
 
-        // 3) 唤起安装器（可能需要未知来源授权）
+        // 3) 确认落盘文件确实是可安装的 APK（防止平台改名为 .zip 或分发包装 zip）
+        val archive = runCatching {
+            context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+        }.getOrNull()
+        if (archive == null) {
+            runCatching { apk.delete() }
+            return@withContext Outcome.Failed(
+                "下载的文件不是有效的安装包（可能被下载源改名或包装），请切换下载源重试",
+            )
+        }
+
+        // 4) 唤起安装器（可能需要未知来源授权）
         install(apk)
     }
 

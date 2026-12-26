@@ -44,7 +44,6 @@ import com.catdock.app.ui.components.rememberSystemNavBarBottom
 import com.catdock.app.ui.ops.OpsScreen
 import com.catdock.app.ui.profile.ProfileScreen
 import com.catdock.app.ui.profile.ReleaseNotesDialog
-import com.catdock.app.ui.profile.UpdateDownloadDialog
 import com.catdock.app.ui.rememberScreenModel
 import com.catdock.app.ui.tasks.TasksModel
 import com.catdock.app.ui.tasks.TasksScreen
@@ -135,7 +134,6 @@ fun MainScreen(
     // 启动自动更新检查：全局开关开启且不在「我的」页（避免与关于弹窗叠加）时才弹
     val updateChecker = remember { UpdateChecker() }
     var releaseNotesSources by remember { mutableStateOf<List<ReleaseSource>?>(null) }
-    var releaseDownloadSources by remember { mutableStateOf<List<ReleaseSource>?>(null) }
     LaunchedEffect(session.accountKey) {
         val settings = sessionStore.settings.first()
         if (!settings.updatePromptEnabled) return@LaunchedEffect
@@ -199,23 +197,12 @@ fun MainScreen(
             ReleaseNotesDialog(
                 sources = sources,
                 dismissLabel = "忽略该版本",
-                onDownload = {
-                    releaseDownloadSources = sources
-                    releaseNotesSources = null
-                },
                 onDismiss = {
                     releaseNotesSources = null
                     // 记住该版本：下次启动不再自动弹，其他新版本仍会提示
                     val version = sources.firstOrNull()?.tagName?.let { UpdateChecker.normalizeTag(it) }
                     uiScope.launch { sessionStore.setIgnoredUpdateVersion(version) }
                 },
-            )
-        }
-
-        releaseDownloadSources?.let { sources ->
-            UpdateDownloadDialog(
-                sources = sources,
-                onDismiss = { releaseDownloadSources = null },
             )
         }
     }
